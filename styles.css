@@ -336,3 +336,12 @@ body.with-progress .topbar { padding-bottom: 20px; border-bottom-color: transpar
 /* Niet inzoomen door snel twee keer te tikken */
 html, body, button, a, label, input, select, textarea { touch-action: manipulation; }
 .filterbar { padding-top: 3px; }
+
+/* Zoeken op de reis */
+.fb-search { position: relative; margin-top: 8px; }
+.fb-search input { width: 100%; box-sizing: border-box; height: 38px; border: 1.5px solid var(--line); background: var(--card); border-radius: 12px; padding: 0 36px 0 34px; font-size: 16px; color: var(--ink);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8172' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6.5'/%3E%3Cpath d='M16 16l4 4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-size: 17px; background-position: 11px center; -webkit-appearance: none; appearance: none; }
+.fb-search input::-webkit-search-cancel-button { display: none; }
+.fb-search input:focus { outline: none; border-color: var(--green); }
+.fb-clear { position: absolute; right: 5px; top: 5px; width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--line); font-size: 12px; color: var(--muted); display: grid; place-items: center; }

@@ -445,6 +445,20 @@ test('opent op de eerstvolgende vakantie; via ... naar een andere', async ({ pag
   expect(errors).toEqual([]);
 });
 
+test('zoeken op de reis', async ({ page }) => {
+  const errors = await openApp(page);
+  await newTrip(page);
+  await page.fill('#tripSearch', 'luif');
+  await expect(page.locator('.row')).toHaveCount(1);
+  await expect(page.locator('.row')).toContainText('Luifel');
+  await expect(page.locator('#tripSearch')).toBeFocused();
+  await page.fill('#tripSearch', 'qqqzzz');
+  await expect(page.locator('#view')).toContainText('Niets gevonden');
+  await page.click('[data-act="clear-search"]');
+  await expect(page.locator('.row').nth(5)).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('service worker: alle bestanden bestaan', async ({ page, request }) => {
   await page.goto('/');
   const files = await page.evaluate(async () => {

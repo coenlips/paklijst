@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.9.2';
+const APP_VERSION = '1.10.0';
 
 /* ---------- Hulpjes ---------- */
 
@@ -409,6 +409,8 @@ function viewTripItems(trip) {
   let list = all;
   if (ui.personFilter === 'shared') list = list.filter(r => !field(r));
   else if (ui.personFilter !== 'all') list = list.filter(r => field(r) === ui.personFilter);
+  const q = (ui.tripSearch || '').trim().toLowerCase();
+  if (q) list = list.filter(r => `${r.name} ${r.note || ''}`.toLowerCase().includes(q));
   const shown = list.filter(r => !(ui.hideDone && r.checked) && !(ui.hideTrailer && (r.inTrailer || r.inCar)));
 
   let html = '';
@@ -425,7 +427,7 @@ function viewTripItems(trip) {
     const rows = shown.filter(r => inCat.includes(r)).sort((a, b) => byOrder(a, b) || personOrder(a) - personOrder(b));
     const cp = progress(inCat);
     const key = trip.id + c.id;
-    const closed = ui.collapsed.has(key);
+    const closed = !q && ui.collapsed.has(key);
     html += `<section class="group${cp.done === cp.total ? ' complete' : ''}">
       <button class="group-head" data-act="collapse" data-v="${esc(key)}" aria-expanded="${!closed}">
         <span class="gicon">${c.icon || '📦'}</span><span class="gname">${esc(c.name)}</span>
@@ -435,6 +437,7 @@ function viewTripItems(trip) {
     </section>`;
   }
   if (!all.length) html += `<div class="empty"><p>Deze lijst is nog leeg. Voeg iets toe met de plusknop.</p></div>`;
+  else if (q && !list.length) html += `<div class="empty"><p>Niets gevonden voor “${esc(ui.tripSearch.trim())}”.</p></div>`;
   return html;
 }
 
@@ -457,6 +460,8 @@ function filterBar(all, travellers, field, count) {
         ${chip('shared', owner ? 'Gedeeld' : 'Niemand')}
       </div>
     </div>
+    <div class="fb-search"><input type="search" id="tripSearch" placeholder="Zoeken op deze lijst" value="${esc(ui.tripSearch || '')}" autocomplete="off" enterkeyhint="search">
+      ${ui.tripSearch ? '<button class="fb-clear" data-act="clear-search" aria-label="Zoekopdracht wissen">✕</button>' : ''}</div>
     ${ui.filterOpen ? `<div class="fb-panel">
       ${travellers.length ? `<div class="mode-switch" role="group" aria-label="Personen filteren op">
         <button class="${owner ? '' : 'on'}" data-act="person-mode" data-v="packer">🎒 Wie pakt in</button>
@@ -476,6 +481,7 @@ addEventListener('scroll', () => {
   if (hide === !!ui.barHidden) return;
   ui.barHidden = hide;
   const bar = document.getElementById('filterbar');
+  if (hide && document.activeElement?.id === 'tripSearch') { ui.barHidden = false; return; }
   if (bar && !ui.filterOpen) bar.classList.toggle('tucked', hide);
 }, { passive: true });
 
@@ -1114,6 +1120,7 @@ document.addEventListener('click', async e => {
     case 'filter': ui.personFilter = v; render(); break;
     case 'person-mode': ui.personMode = v; ls.set('paklijst-person-mode', v); render(); break;
     case 'assign-mode': ui.assignMode = v; render(); break;
+    case 'clear-search': ui.tripSearch = ''; render(); break;
     case 'filter-menu': ui.filterOpen = !ui.filterOpen; render(); break;
     case 'hide-done': ui.hideDone = !ui.hideDone; ls.set('paklijst-hide-done', ui.hideDone); render(); break;
     case 'hide-trailer': ui.hideTrailer = !ui.hideTrailer; ls.set('paklijst-hide-trailer', ui.hideTrailer); render(); break;
@@ -1165,6 +1172,7 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('input', e => {
   if (e.target.id === 'baseSearch') { ui.search = e.target.value; render(); }
+  if (e.target.id === 'tripSearch') { ui.tripSearch = e.target.value; render(); }
 });
 document.addEventListener('submit', async e => {
   if (e.target.id !== 'loginForm') return;
