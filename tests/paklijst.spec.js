@@ -516,6 +516,33 @@ test('nog kopen of doen: zelf iets bijzetten en boodschappen naar Ricetta', asyn
   expect(errors).toEqual([]);
 });
 
+test('items kopiëren: op de reis en in de standaardlijst', async ({ page }) => {
+  const errors = await openApp(page);
+  await newTrip(page);
+  // op de reis
+  await page.click('.row:has-text("Luifel") [data-act="edit-trip-item"]');
+  await page.click('.sheet [data-copy]');
+  await expect(page.locator('.sheet-wrap')).toHaveCount(1);
+  await expect(page.locator('.sheet header h2')).toHaveText('Kopie maken');
+  await expect(page.locator('.sheet input[name="name"]')).toHaveValue('Luifel');
+  await page.fill('.sheet input[name="name"]', 'Reserve luifel');
+  await page.click('.sheet .link.strong');
+  await expect(page.locator('.row', { hasText: 'Reserve luifel' })).toHaveCount(1);
+  await expect(page.locator('.row .name', { hasText: /^Luifel$/ })).toHaveCount(1);
+  // in de standaardlijst
+  await page.goto('/#/lijst/tpl-std');
+  await page.click('.row.plain:has-text("Kuipzeil") .check');
+  await page.click('.sheet [data-copy]');
+  await expect(page.locator('.sheet-wrap')).toHaveCount(1);
+  await expect(page.locator('.sheet header h2')).toHaveText('Kopie maken');
+  await expect(page.locator('.sheet input[name="name"]')).toHaveValue('Kuipzeil');
+  await page.fill('.sheet input[name="name"]', 'Kuipzeil klein');
+  await page.click('.sheet .link.strong');
+  await expect(page.locator('.row.plain', { hasText: 'Kuipzeil klein' })).toHaveCount(1);
+  expect(await page.evaluate(() => Store.list('item').filter(i => i.name.startsWith('Kuipzeil')).length)).toBe(2);
+  expect(errors).toEqual([]);
+});
+
 test('service worker: alle bestanden bestaan', async ({ page, request }) => {
   await page.goto('/');
   const files = await page.evaluate(async () => {

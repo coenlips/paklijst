@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.13.3';
+const APP_VERSION = '1.14.0';
 
 /* ---------- Hulpjes ---------- */
 
@@ -1003,27 +1003,34 @@ async function shareTrip(trip, onlyMissing) {
 
 /* ----- Items op een reis ----- */
 
-function tripItemForm(trip, r) {
+function tripItemForm(trip, r, pre) {
+  const v = r || pre;   // bij kopiëren: de waarden van het origineel
   const ps = (trip.people || []).map(id => Store.get(id)).filter(Boolean);
-  return `<label>Wat<input name="name" required value="${esc(r?.name || '')}" autocomplete="off"${r ? '' : ' autofocus'}></label>
-    ${qtyField(r)}
-    <label>Categorie<select name="category">${catOptions(r?.category || ls.get('paklijst-last-cat', categories()[0]?.id))}</select></label>
+  return `<label>Wat<input name="name" required value="${esc(v?.name || '')}" autocomplete="off"${r ? '' : ' autofocus'}></label>
+    ${qtyField(v)}
+    <label>Categorie<select name="category">${catOptions(v?.category || ls.get('paklijst-last-cat', categories()[0]?.id))}</select></label>
     ${ps.length ? (() => {
       const pick = ui.personFilter !== 'all' && ui.personFilter !== 'shared' ? ui.personFilter : '';
-      const owner = r ? ownerOf(r) || '' : ui.personMode === 'owner' ? pick : '';
-      const packer = r ? r.personId || '' : ui.personMode === 'owner' ? (pick ? packerFor(pick, trip) : '') : pick;
+      const owner = v ? ownerOf(v) || '' : ui.personMode === 'owner' ? pick : '';
+      const packer = v ? v.personId || '' : ui.personMode === 'owner' ? (pick ? packerFor(pick, trip) : '') : pick;
       return `<label>Van wie<select name="ownerId" data-packer-for="${trip.id}">${options([['', 'Gedeeld / van iedereen'], ...ps.map(p => [p.id, `${p.emoji || ''} ${p.name}`])], owner)}</select></label>
     <label>Wie pakt het in<select name="personId">${options([['', 'Niemand in het bijzonder'], ...ps.map(p => [p.id, `${p.emoji || ''} ${p.name}`])], packer)}</select></label>`;
     })() : ''}
-    <label>Opmerking<input name="note" value="${esc(r?.note || '')}" placeholder="Bijv. ligt op zolder"></label>
-    ${staysField(r)}
-    ${r ? '' : `<label>Ook op een standaardlijst zetten (voor volgende reizen)<select name="toTpl">${options([['', 'Nee, alleen deze reis'], ...tripTemplates(trip).map(id => [id, `${Store.get(id).icon || ''} ${Store.get(id).name}`])], tripTemplates(trip)[0] || '')}</select></label>`}`;
+    <label>Opmerking<input name="note" value="${esc(v?.note || '')}" placeholder="Bijv. ligt op zolder"></label>
+    ${staysField(v)}
+    ${pre ? (() => {
+      const trips = Store.list('trip', t => t.id === trip.id || !tripStatus(t).past).sort((x, y) => (x.start || '9').localeCompare(y.start || '9'));
+      return trips.length > 1 ? `<label>Naar reis<select name="toTrip">${options(trips.map(t => [t.id, t.id === trip.id ? `${t.name} (deze reis)` : t.name]), trip.id)}</select></label>` : '';
+    })() : ''}
+    ${r ? '' : `<label>Ook op een standaardlijst zetten (voor volgende reizen)<select name="toTpl">${options([['', 'Nee, alleen deze reis'], ...tripTemplates(trip).map(id => [id, `${Store.get(id).icon || ''} ${Store.get(id).name}`])], pre ? '' : tripTemplates(trip)[0] || '')}</select></label>`}`;
 }
 
-function addTripItem(trip) {
-  sheet('Iets toevoegen', tripItemForm(trip, null), {
-    submit: 'Voeg toe',
+function addTripItem(trip, pre) {
+  sheet(pre ? 'Kopie maken' : 'Iets toevoegen', tripItemForm(trip, null, pre), {
+    submit: pre ? 'Kopieer' : 'Voeg toe',
     onSubmit: async fd => {
+      const home = trip;
+      trip = Store.get(fd.get('toTrip')) || trip;
       const name = fd.get('name').trim();
       const category = fd.get('category');
       ls.set('paklijst-last-cat', category);
@@ -1038,24 +1045,33 @@ function addTripItem(trip) {
       if (sourceId) it.sourceId = sourceId;
       recs.push(it);
       await Store.save(recs);
-      toast(`${name} toegevoegd.`);
+      toast(trip !== home ? `${name} gekopieerd naar ${trip.name}.` : `${name} toegevoegd.`);
     },
   });
 }
 
+// Knop 'Kopiëren' onderin een wijzig-venster
+const copyBtn = '<button type="button" class="btn ghost copy-btn" data-copy>📄 Kopiëren</button>';
+function onCopy(s, fn) {
+  $('[data-copy]', s.el).addEventListener('click', () => { closeSheet(); setTimeout(fn, 230); });
+}
+
 function editTripItem(r) {
   const trip = Store.get(r.tripId);
-  const s = sheet('Wijzigen', tripItemForm(trip, r), {
+  const s = sheet('Wijzigen', tripItemForm(trip, r) + copyBtn, {
     danger: 'Van deze reis halen',
     onSubmit: fd => Store.save({ ...r, name: fd.get('name').trim(), category: fd.get('category'), ownerId: fd.get('ownerId') || null, personId: fd.get('personId') || null, each: isEach(r), qty: readQty(fd.get('qty')), note: fd.get('note').trim(), ...fromStays(fd.get('stays')) }),
   });
   s.onDanger(() => Store.remove(r));
+  onCopy(s, () => addTripItem(trip, r));
 }
 
 /* ----- Basislijst ----- */
 
-function itemForm(i, cat) {
-  return `<label>Wat<input name="name" required value="${esc(i?.name || '')}" autocomplete="off"></label>
+function itemForm(i, cat, toTpl) {
+  const tpls = templates();
+  return `${toTpl && tpls.length > 1 ? `<label>Naar lijst<select name="toTpl">${options(tpls.map(t => [t.id, `${t.icon || ''} ${t.name}`]), toTpl)}</select></label>` : ''}
+    <label>Wat<input name="name" required value="${esc(i?.name || '')}" autocomplete="off"></label>
     ${qtyField(i)}
     <label>Categorie<select name="category">${catOptions(i?.category || cat)}</select></label>
     <label class="switch"><input type="checkbox" name="perPerson"${i?.perPerson ? ' checked' : ''}><span>👤 Per persoon (voor iedere reiziger apart; het aantal geldt dan per persoon)</span></label>
@@ -1068,16 +1084,20 @@ function itemForm(i, cat) {
     <label>Mee bij</label>${radios('weather', [['', 'Altijd'], ['warm', '☀️ Warm'], ['fris', '🍂 Fris']], i?.weather || '')}`;
 }
 
-function editItem(i, cat) {
-  const s = sheet(i ? 'Item wijzigen' : 'Nieuw item', itemForm(i, cat), {
+function editItem(i, cat, pre) {
+  // pre: kopie van dit item maken (in deze of een andere lijst)
+  const v = i || pre;
+  const s = sheet(i ? 'Item wijzigen' : pre ? 'Kopie maken' : 'Nieuw item', itemForm(v, cat, pre && (tplOf(pre) || route().id)) + (i ? copyBtn : ''), {
     danger: i ? 'Van deze lijst halen' : null,
+    submit: pre ? 'Kopieer' : 'Bewaren',
     onSubmit: fd => saveItem({
-      ...(i || { id: uid(), type: 'item', templateId: route().id, order: 9000 + Store.list('item').length }),
+      ...(i || { id: uid(), type: 'item', templateId: fd.get('toTpl') || route().id, order: (pre ? (pre.order ?? 0) + 0.5 : 9000 + Store.list('item').length) }),
       name: fd.get('name').trim(), category: fd.get('category'), perPerson: !!fd.get('perPerson'), ...fromStays(fd.get('stays')), weather: fd.get('weather'),
       owner: fd.get('owner') || null, packer: fd.get('packer') || null, qty: readQty(fd.get('qty')),
-    }, i),
+    }, i).then(() => { if (pre) toast(`${fd.get('name').trim()} gekopieerd.`); }),
   });
   if (i) s.onDanger(() => Store.remove(i));
+  if (i) onCopy(s, () => editItem(null, i.category, i));
 }
 
 // Item van een standaardlijst bewaren. Is 'wie pakt in' veranderd, dan schuift het mee op reizen die nog
