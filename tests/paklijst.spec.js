@@ -80,7 +80,7 @@ test('meerdere standaardlijsten: maken, combineren zonder dubbelingen', async ({
   await expect(page.locator('.row', { hasText: 'Boogieboard' })).toHaveCount(1);
   await expect(page.locator('.row', { hasText: 'Zonnebrand en aftersun' })).toHaveCount(1);
   await expect(page.locator('.row', { hasText: 'Kuipzeil' })).toHaveCount(1);
-  await page.click('.segmented a:has-text("Vouwwagen")');
+  await page.click('.segmented a:has-text("Nog kopen of doen")');
   await expect(page.locator('.row', { hasText: 'Zand uit de auto zuigen' })).toHaveCount(1);
 
   // reis met alleen Strand
@@ -286,7 +286,7 @@ test('blijft in de auto: aangeven in de lijst, zichtbaar en te verbergen op de r
 test('vouwwagen-checklists: afvinken en opnieuw beginnen', async ({ page }) => {
   const errors = await openApp(page);
   await newTrip(page);
-  await page.click('.segmented a:has-text("Vouwwagen")');
+  await page.click('.segmented a:has-text("Nog kopen of doen")');
   const vertrek = page.locator('.group', { hasText: 'Vertrekcheck' });
   await vertrek.locator('.row .check').nth(0).click();
   await vertrek.locator('.row .check').nth(1).click();

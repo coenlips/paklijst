@@ -143,7 +143,8 @@ main { max-width: 720px; margin: 0 auto; padding: 14px 14px 40px; }
 /* Keuzeschijf (Inpakken / Vouwwagen) */
 .segmented { display: flex; background: var(--line); border-radius: 12px; padding: 3px; gap: 3px; }
 .segmented a { flex: 1; text-align: center; padding: 9px 6px; border-radius: 10px; text-decoration: none; color: var(--ink); font-weight: 650; font-size: 15px; }
-.segmented a small { font-weight: 500; color: var(--muted); margin-left: 2px; }
+.segmented a small { display: block; font-weight: 500; font-size: 13px; color: var(--muted); }
+.segmented a { line-height: 1.25; display: flex; flex-direction: column; justify-content: center; }
 .segmented a.on { background: var(--card); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
 
 /* Chips */

@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.4.1';
 
 /* ---------- Hulpjes ---------- */
 
@@ -285,7 +285,7 @@ function tripCard(t) {
       ${st.label ? `<span class="badge${st.soon || st.now ? ' hot' : ''}">${st.label}</span>` : ''}
     </div>
     <div class="bar" title="Ingepakt"><i style="width:${p.pct}%"></i></div>
-    <p class="trip-stats"><span>🎒 ${p.done}/${p.total} ingepakt</span><span>⛺ ${q.done}/${q.total} vouwwagen</span></p>
+    <p class="trip-stats"><span>🎒 ${p.done}/${p.total} ingepakt</span><span>✅ ${q.done}/${q.total} kopen of doen</span></p>
   </a>`;
 }
 
@@ -313,7 +313,7 @@ function tripTabs(trip, which) {
   const p = progress(tripItems(trip.id)), q = progress(tripTasks(trip.id));
   return `<div class="segmented">
     <a href="#/reis/${trip.id}" class="${which === 'items' ? 'on' : ''}">🎒 Inpakken <small>${p.done}/${p.total}</small></a>
-    <a href="#/reis/${trip.id}/vouwwagen" class="${which === 'tasks' ? 'on' : ''}">⛺ Vouwwagen <small>${q.done}/${q.total}</small></a>
+    <a href="#/reis/${trip.id}/vouwwagen" class="${which === 'tasks' ? 'on' : ''}">✅ Nog kopen of doen <small>${q.done}/${q.total}</small></a>
   </div>`;
 }
 
@@ -703,7 +703,7 @@ function tripMenu(trip) {
     }
     if (m === 'share' || m === 'missing') shareTrip(trip, m === 'missing');
     if (m === 'uncheck') {
-      if (!confirm('Alles op de paklijst en de vouwwagen-checklists weer uitvinken?')) return;
+      if (!confirm('Alles op de paklijst en bij Nog kopen of doen weer uitvinken?')) return;
       await Store.save([...tripItems(trip.id), ...tripTasks(trip.id)].filter(r => r.checked).map(r => ({ ...r, checked: false, checkedBy: null })));
     }
   });
