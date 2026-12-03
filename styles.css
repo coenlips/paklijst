@@ -413,3 +413,13 @@ form:has(input[name="perPerson"]:checked) .who-fields .pill-field.packer { displ
 /* Reis opslaan als standaardlijst */
 form:has(input[name="mode"][value="new"]:checked) .totpl-over { display: none; }
 form:has(input[name="mode"][value="over"]:checked) .totpl-new { display: none; }
+
+/* Keuze met uitleg (nieuwe reis) */
+.choice-cards { display: grid; gap: 8px; }
+.choice { display: block; cursor: pointer; }
+.choice input { position: absolute; opacity: 0; pointer-events: none; }
+.choice > span { display: block; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--bg); }
+.choice b { display: block; font-size: 15px; color: var(--ink); }
+.choice small { display: block; margin-top: 3px; font-size: 13px; font-weight: 400; color: var(--muted); line-height: 1.35; }
+.choice:has(input:checked) > span { border-color: var(--green); background: var(--green-soft); }
+form:not(:has(input[name="fromMode"][value="trip"]:checked)) .from-trip { display: none; }
