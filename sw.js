@@ -1,6 +1,6 @@
 // Service worker: zorgt dat de app ook offline werkt (handig op de camping).
 // Verhoog VERSION na elke wijziging, samen met APP_VERSION in app.js.
-const VERSION = 'v1.13.2';
+const VERSION = 'v1.13.3';
 const CACHE = `paklijst-${VERSION}`;
 const FILES = [
   './',
