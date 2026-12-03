@@ -26,14 +26,107 @@ async function newTrip(page, { weather = 'warm' } = {}) {
   await expect(page).toHaveURL(/#\/reis\//);
 }
 
-test('basislijst staat klaar bij de eerste keer', async ({ page }) => {
+test('standaardlijst staat klaar bij de eerste keer', async ({ page }) => {
   const errors = await openApp(page);
-  await page.click('.tabbar [data-tab="basislijst"]');
+  await page.click('.tabbar [data-tab="lijsten"]');
+  await expect(page.locator('.tpl-card')).toHaveCount(1);
+  await page.click('.tpl-card');
   await expect(page.locator('.group')).toHaveCount(12);
   await expect(page.locator('#view')).toContainText('Gasfles (vol) en drukregelaar');
   await page.fill('#baseSearch', 'haring');
   await expect(page.locator('.row.plain')).toHaveCount(2);
+  // zelf aanpassen
+  await page.click('.row.plain .check >> nth=0');
+  await page.fill('.sheet input[name="name"]', 'Haringen (40 stuks)');
+  await page.click('.sheet .link.strong');
+  await expect(page.locator('.row.plain', { hasText: 'Haringen (40 stuks)' })).toHaveCount(1);
   expect(errors).toEqual([]);
+});
+
+async function newList(page, name, from = 'empty') {
+  await page.goto('/#/lijsten');
+  await page.click('#addBtn');
+  await page.fill('.sheet input[name="name"]', name);
+  await page.selectOption('.sheet select[name="from"]', from);
+  await page.click('.sheet .link.strong');
+  await expect(page).toHaveURL(/#\/lijst\//);
+}
+
+async function addToList(page, name) {
+  await page.click('#addBtn');
+  await page.fill('.sheet input[name="name"]', name);
+  await page.click('.sheet .link.strong');
+  await expect(page.locator('.sheet-wrap')).toHaveCount(0);
+}
+
+test('meerdere standaardlijsten: maken, combineren zonder dubbelingen', async ({ page }) => {
+  const errors = await openApp(page);
+  await newList(page, 'Strand');
+  await expect(page.locator('.row.plain')).toHaveCount(0);
+  await addToList(page, 'Boogieboard');
+  await addToList(page, 'Zonnebrand en aftersun');   // staat ook op de vouwwagenlijst
+  await page.click('.segmented a:has-text("Checklists")');
+  await page.click('.group:has-text("Afbreken") [data-act="new-task"]');
+  await page.fill('.sheet input[name="name"]', 'Zand uit de auto zuigen');
+  await page.click('.sheet .link.strong');
+  await expect(page.locator('.row.plain')).toHaveCount(1);
+
+  // reis met beide lijsten
+  await page.goto('/#/');
+  await page.click('#addBtn');
+  await page.click('.sheet label.check-chip:has(input[name="templates"]) >> nth=1');
+  await page.click('.sheet .link.strong');
+  await expect(page).toHaveURL(/#\/reis\//);
+  await expect(page.locator('.row', { hasText: 'Boogieboard' })).toHaveCount(1);
+  await expect(page.locator('.row', { hasText: 'Zonnebrand en aftersun' })).toHaveCount(1);
+  await expect(page.locator('.row', { hasText: 'Gasfles (vol)' })).toHaveCount(1);
+  await page.click('.segmented a:has-text("Vouwwagen")');
+  await expect(page.locator('.row', { hasText: 'Zand uit de auto zuigen' })).toHaveCount(1);
+
+  // reis met alleen Strand
+  await page.goto('/#/');
+  await page.click('#addBtn');
+  await page.fill('.sheet input[name="name"]', 'Dagje strand');
+  await page.click('.sheet label.check-chip:has(input[name="templates"]) >> nth=0');
+  await page.click('.sheet .link.strong');
+  await expect(page.locator('.row')).toHaveCount(2);
+  expect(errors).toEqual([]);
+});
+
+test('lijst kopiëren, wijzigen en verwijderen', async ({ page }) => {
+  const errors = await openApp(page);
+  page.on('dialog', d => d.accept());
+  await newList(page, 'Weekend', 'tpl-std');
+  const n = await page.locator('.row.plain').count();
+  expect(n).toBeGreaterThan(100);
+  await page.click('[data-act="tpl-menu"]');
+  await page.click('.sheet [data-m="delete"]');
+  await expect(page).toHaveURL(/#\/lijsten/);
+  await expect(page.locator('.tpl-card')).toHaveCount(1);
+  expect(await page.evaluate(() => Store.list('item').length)).toBe(await page.evaluate(() => DEFAULTS.items.length));
+  // de laatste lijst kan niet weg
+  await page.click('.tpl-card');
+  await page.click('[data-act="tpl-menu"]');
+  await page.click('.sheet [data-m="delete"]');
+  await expect(page.locator('#toast')).toContainText('minstens één lijst');
+  expect(errors).toEqual([]);
+});
+
+test('gegevens van versie 1.0 (zonder lijsten) krijgen vanzelf een standaardlijst', async ({ page }) => {
+  await openApp(page);
+  await page.evaluate(async () => {
+    const old = seedRecords().filter(r => r.type !== 'template').map(({ templateId, ...r }) => r);
+    await DB.clear();
+    await DB.putMany([...old, { id: 'oldtrip', type: 'trip', name: 'Oud', weather: 'warm', people: [], updatedAt: 5 }]);
+  });
+  await page.reload();
+  await page.goto('/#/lijsten');
+  await expect(page.locator('.tpl-card')).toHaveCount(1);
+  await expect(page.locator('.tpl-card')).toContainText('Zomer met de vouwwagen');
+  await page.goto('/#/reis/oldtrip');
+  await page.click('[data-act="trip-menu"]');
+  await page.click('.sheet [data-m="update"]');
+  await expect(page.locator('.row')).not.toHaveCount(0);
 });
 
 test('reis maken met reizigers: per-persoonsspullen per reiziger, weer telt mee', async ({ page }) => {
@@ -109,7 +202,7 @@ test('kopie van een eerdere reis neemt zelf toegevoegde dingen mee', async ({ pa
   await newTrip(page);
   await page.click('#addBtn');
   await page.fill('.sheet input[name="name"]', 'Opblaaskano');
-  await page.uncheck('.sheet input[name="toBase"]');
+  await page.selectOption('.sheet select[name="toTpl"]', '');
   await page.click('.sheet .link.strong');
   await page.goto('/#/');
   await page.click('#addBtn');

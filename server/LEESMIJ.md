@@ -1,10 +1,11 @@
 # Synchronisatieserver voor de paklijst
 
 Hiermee zien alle telefoons van het gezin dezelfde paklijst en wat al is afgevinkt.
-Het werkt op dezelfde manier als de online back-up van Ricetta (PHP + MySQL), maar los daarvan.
+Het werkt op dezelfde manier als de online back-up van Ricetta (PHP + MySQL), maar helemaal los daarvan, met een eigen database.
 
-1. Maak in het beheerpaneel van je hoster een MySQL-database met een gebruiker
-   (of gebruik de database van Ricetta: de tabellen heten hier `paklijst_…`, dus ze zitten elkaar niet in de weg).
+1. Maak in het beheerpaneel van je hoster een **nieuwe, eigen MySQL-database** met een eigen gebruiker voor de paklijst
+   (bijvoorbeeld `paklijst`). Gebruik niet de database van Ricetta: `api.php` weigert een database waarin al tabellen
+   van iets anders staan, zodat de twee apps nooit door elkaar lopen.
 2. Kopieer `config.example.php` naar `config.php` en vul de databasegegevens, een **gezinswachtwoord**
    en het adres van de app in. Zet `config.php` nooit op GitHub.
 3. Upload `api.php`, `config.php` en `index.html` naar een map op je website, bijvoorbeeld `paklijst-api/`.

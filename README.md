@@ -5,26 +5,29 @@ je opent hem in Safari, zet hem op je beginscherm en daarna werkt hij als een ge
 
 ## Functies
 
-- **Basislijst** met zo'n 140 dingen voor kamperen met de vouwwagen, in categorieën (vouwwagen, keuken, slapen,
-  kleding, toilettas, EHBO, papieren, strand …). Alles aan te passen, toe te voegen en te verwijderen.
+- **Standaardlijsten** (tab *Lijsten*): zoveel als je wilt, elk met eigen spullen en eigen checklists. De app begint met
+  *Zomer met de vouwwagen* (zo'n 140 dingen in categorieën: vouwwagen, keuken, slapen, kleding, toilettas, EHBO,
+  papieren, strand …). Alles aan te passen; een nieuwe lijst begint leeg, als kopie van een andere lijst of met de
+  standaard vouwwagenlijst. Bij een reis kies je één of meer lijsten; wat op meerdere staat, komt er één keer op.
   - 👤 **per persoon**: komt voor iedere reiziger apart op de lijst (kleding, slaapzak, tandenborstel …)
   - ⛺ **blijft in de vouwwagen**: ligt er normaal al in, alleen nakijken; op de reis te verbergen
   - ☀️ / 🍂 **weer**: alleen mee bij warm of fris weer
-- **Reizen**: een nieuwe reis zet de paklijst klaar uit de basislijst (of als kopie van een eerdere reis),
+- **Reizen**: een nieuwe reis zet de paklijst klaar uit de gekozen standaardlijsten (of als kopie van een eerdere reis),
   met datum, aftellen, weer en wie er meegaan.
 - **Afvinken** per reis, met voortgang per categorie en per persoon, filter op persoon, ingepakte dingen verbergen,
   en zie wie iets heeft afgevinkt. Zelf iets toevoegen kan ook meteen op de basislijst.
-- **Vouwwagen-checklists** per moment: voorbereiden, inladen, vertrekcheck, opbouwen, afbreken en thuiskomst.
+- **Checklists** per moment (per standaardlijst): voorbereiden, inladen, vertrekcheck, opbouwen, afbreken en thuiskomst.
   Elke reis krijgt een eigen kopie; *Opnieuw beginnen* voor opbouwen en afbreken bij een volgende camping.
-- **Samen afvinken**: alle telefoons van het gezin zien dezelfde lijst (eigen server, zie hieronder).
+- **Samen afvinken**: alle telefoons van het gezin zien dezelfde lijst (eigen server met een eigen database, zie hieronder).
 - Lijst of *wat nog mist* delen als tekst, back-up maken en terugzetten.
 
 Alles staat op het toestel (IndexedDB), dus de app werkt ook op de camping zonder bereik.
 
 ## Samen afvinken instellen (eigen MySQL-database)
 
-Zie [`server/LEESMIJ.md`](server/LEESMIJ.md). Kort: upload `server/api.php` met een ingevulde `config.php` naar je
-website, zet het adres in `config.js` en log op elke telefoon in met het gezinswachtwoord (Instellingen).
+Zie [`server/LEESMIJ.md`](server/LEESMIJ.md). Kort: maak een **eigen, lege MySQL-database** voor de paklijst (niet die
+van Ricetta; de server weigert een database waar al andere tabellen in staan), upload `server/api.php` met een ingevulde
+`config.php` naar je website, zet het adres in `config.js` en log op elke telefoon in met het gezinswachtwoord (Instellingen).
 
 ## Online zetten (GitHub Pages)
 
@@ -49,7 +52,7 @@ Open daarna http://localhost:8000.
 | --- | --- |
 | `index.html` | Basispagina |
 | `app.js` | Schermen, reizen, afvinken |
-| `defaults.js` | Standaard basislijst en vouwwagen-checklists |
+| `defaults.js` | Inhoud van de standaard vouwwagenlijst en -checklists |
 | `db.js` | Opslag in IndexedDB |
 | `sync.js`, `config.js` | Samen afvinken (app-kant) |
 | `server/` | Synchronisatieserver in PHP voor je eigen website (MySQL) |
@@ -59,8 +62,8 @@ Open daarna http://localhost:8000.
 
 ## Automatische tests
 
-In `tests/` staan tests die de app openen in een nagebootste iPhone (Playwright): reizen maken, afvinken, filteren,
-toevoegen, checklists, kopie van een reis, en samen afvinken met twee telefoons. GitHub draait ze bij elke wijziging.
+In `tests/` staan tests die de app openen in een nagebootste iPhone (Playwright): standaardlijsten maken en combineren,
+reizen maken, afvinken, filteren, toevoegen, checklists, overstap vanaf versie 1.0, kopie van een reis, en samen afvinken met twee telefoons. GitHub draait ze bij elke wijziging.
 
 Zelf draaien: `cd tests && npm install && npx playwright install chromium && npm test`
 

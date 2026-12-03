@@ -101,6 +101,12 @@ main { max-width: 720px; margin: 0 auto; padding: 14px 14px 40px; }
 .trip-card { display: block; text-decoration: none; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px; margin-bottom: 14px; }
 .trip-card:active { transform: scale(.99); }
 .trip-card.past { opacity: .75; }
+.tpl-card { display: flex; align-items: center; gap: 14px; }
+.tpl-card h2 { margin: 0 0 2px; font-size: 19px; }
+.tpl-card p { margin: 0; font-size: 14px; }
+.tpl-icon { font-size: 34px; width: 52px; height: 52px; border-radius: 14px; background: var(--green-soft); display: grid; place-items: center; flex: none; }
+.menu button.danger-text { color: var(--danger); }
+.segmented + .intro { margin-top: 12px; }
 .trip-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
 .trip-head h2 { margin: 0 0 2px; font-size: 20px; }
 .trip-head p { margin: 0 0 12px; font-size: 14px; }

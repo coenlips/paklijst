@@ -2,7 +2,8 @@
 // Kopieer dit bestand naar config.php (in dezelfde map als api.php) en vul het in.
 // Zet config.php NOOIT op GitHub: er staan wachtwoorden in.
 
-// Gegevens van je MySQL-database (te vinden in het beheerpaneel van je hoster)
+// Gegevens van de EIGEN MySQL-database van de paklijst (te vinden in het beheerpaneel van je hoster).
+// Gebruik een nieuwe, lege database, niet die van Ricetta: api.php weigert een database met andere tabellen.
 const DB_HOST = 'localhost';
 const DB_NAME = 'naam_van_je_database';
 const DB_USER = 'gebruikersnaam';

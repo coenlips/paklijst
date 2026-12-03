@@ -59,6 +59,9 @@ function db(): PDO {
     } catch (PDOException $e) {
         fail(500, 'Kan geen verbinding maken met de database. Controleer config.php.');
     }
+    // De paklijst heeft een eigen database: niet die van Ricetta of een andere app.
+    $other = $pdo->query("SHOW TABLES WHERE `Tables_in_" . str_replace('`', '', DB_NAME) . "` NOT LIKE 'paklijst\\_%'")->fetchAll();
+    if ($other) fail(500, 'Deze database bevat al tabellen van iets anders (bijv. Ricetta). Maak voor de paklijst een eigen, lege database aan en zet die in config.php.');
     // Elk record (spullen, reizen, afgevinkte dingen) is één rij. seq loopt op bij elke wijziging,
     // zodat een telefoon alleen hoeft op te halen wat er sinds de vorige keer veranderd is.
     $pdo->exec("CREATE TABLE IF NOT EXISTS paklijst_records (
