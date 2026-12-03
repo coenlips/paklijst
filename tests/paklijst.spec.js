@@ -462,9 +462,12 @@ test('zoeken op de reis', async ({ page }) => {
 test('nog kopen of doen: zelf iets bijzetten en boodschappen naar Ricetta', async ({ page }) => {
   const errors = await openApp(page);
   const sent = [];
+  let status = { checked: [], open: [], pending: [], gone: [] };
   await page.route('https://api.ricetta-app.nl/**', async route => {
-    sent.push(JSON.parse(route.request().postData()));
-    await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ ok: true }) });
+    const body = JSON.parse(route.request().postData());
+    const status_ = route.request().url().includes('shopping_status');
+    if (!status_) sent.push(body);
+    await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(status_ ? { ok: true, ...status } : { ok: true }) });
   });
   await newTrip(page);
   await page.click('.round-toggle');
@@ -492,9 +495,19 @@ test('nog kopen of doen: zelf iets bijzetten en boodschappen naar Ricetta', asyn
   expect(sent.length).toBe(1);
   expect(sent[0].key).toBe('abc123');
   expect(sent[0].data.kind).toBe('shopping');
-  expect(sent[0].data.items).toContain('Briketten (2 zakken)');
+  const brik = sent[0].data.items.find(i => i.text === 'Briketten (2 zakken)');
+  expect(brik && brik.ref).toBeTruthy();
   const open = await page.evaluate(() => tripTasks(Store.list('trip')[0].id).filter(t => t.phase === 'kopen' && !t.checked).length);
   expect(sent[0].data.items.length).toBe(open);
+  // in Ricetta afgevinkt: komt terug in de Paklijst
+  status = { checked: [brik.ref], open: sent[0].data.items.filter(i => i !== brik).map(i => i.ref), pending: [], gone: [] };
+  await page.click('[data-act="from-ricetta"]');
+  await expect(page.locator('.row', { hasText: 'Briketten' })).toHaveClass(/checked/);
+  await expect(page.locator('.row', { hasText: 'Briketten' })).toContainText('gekocht via Ricetta');
+  // zelf weer uitvinken: dan staat het niet meer als verstuurd, en wordt het niet opnieuw afgevinkt
+  await page.click('.row:has-text("Briketten") .check');
+  await expect(page.locator('.row', { hasText: 'Briketten' })).not.toHaveClass(/checked/);
+  await expect(page.locator('.row', { hasText: 'Briketten' })).not.toContainText('in Ricetta');
   expect(errors).toEqual([]);
 });
 

@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.11.1';
+const APP_VERSION = '1.12.0';
 
 /* ---------- Hulpjes ---------- */
 
@@ -512,6 +512,7 @@ function itemRow(r) {
 
 function viewTripTasks(trip) {
   const all = tripTasks(trip.id);
+  setTimeout(() => fromRicetta(trip, { quiet: true }), 0);
   const tp = progress(all);
   let html = `<div class="count-row"><h2>✅ Nog kopen of doen</h2><span class="count-pill">${tp.done}/${tp.total}</span></div>`;
   for (const ph of DEFAULTS.PHASES) {
@@ -527,12 +528,12 @@ function viewTripTasks(trip) {
       </button>
       ${closed ? '' : `<ul class="rows">${list.map(t => {
         const by = t.checked && t.checkedBy && Store.get(t.checkedBy);
-        const meta = (by ? `<span class="by">✓ ${esc(by.name)}</span>` : '') + (t.note ? `<span class="note">${esc(t.note)}</span>` : '') + (t.ricettaAt && !t.checked ? '<span class="tag">🛒 in Ricetta</span>' : '');
+        const meta = (by ? `<span class="by">✓ ${esc(by.name)}</span>` : '') + (t.note ? `<span class="note">${esc(t.note)}</span>` : '') + (t.ricettaAt && !t.checked ? '<span class="tag">🛒 in Ricetta</span>' : '') + (t.ricettaDone && t.checked ? '<span class="tag">🛒 gekocht via Ricetta</span>' : '');
         return `<li class="row${t.checked ? ' checked' : ''}" data-id="${t.id}"><button class="check" data-act="toggle" data-id="${t.id}" aria-pressed="${!!t.checked}"><span class="box">${ICON.check}</span>
           <span class="label"><span class="name">${esc(t.name)}</span>${meta ? `<span class="meta">${meta}</span>` : ''}</span></button>
           <button class="icon-btn edit" data-act="edit-trip-task" data-id="${t.id}" aria-label="Wijzig ${esc(t.name)}">${ICON.edit}</button></li>`;
       }).join('')}</ul>
-      ${ph.id === 'kopen' || p.done ? `<div class="pad btn-row">${ph.id === 'kopen' && p.done < p.total ? `<button class="btn small" data-act="to-ricetta">🛒 Naar Ricetta</button>` : ''}${p.done ? `<button class="btn small ghost" data-act="reset-phase" data-v="${ph.id}">Opnieuw beginnen</button>` : ''}</div>` : ''}`}
+      ${ph.id === 'kopen' || p.done ? `<div class="pad btn-row">${ph.id === 'kopen' && p.done < p.total ? `<button class="btn small" data-act="to-ricetta">🛒 Naar Ricetta</button>` : ''}${ph.id === 'kopen' && list.some(t => t.ricettaAt && !t.checked) ? `<button class="btn small ghost" data-act="from-ricetta">🔄 Afgevinkt in Ricetta</button>` : ''}${p.done ? `<button class="btn small ghost" data-act="reset-phase" data-v="${ph.id}">Opnieuw beginnen</button>` : ''}</div>` : ''}`}
     </section>`;
   }
   if (!all.length) html += `<div class="empty"><p>Geen checklists. Kies ⋯ → Bijwerken vanuit de standaardlijsten.</p></div>`;
@@ -841,7 +842,7 @@ function tripMenu(trip) {
     if (m === 'share' || m === 'missing') shareTrip(trip, m === 'missing');
     if (m === 'uncheck') {
       if (!confirm('Alles op de paklijst en bij Nog kopen of doen weer uitvinken?')) return;
-      await Store.save([...tripItems(trip.id), ...tripTasks(trip.id)].filter(r => r.checked).map(r => ({ ...r, checked: false, checkedBy: null })));
+      await Store.save([...tripItems(trip.id), ...tripTasks(trip.id)].filter(r => r.checked).map(r => ({ ...r, checked: false, checkedBy: null, ...(r.ricettaDone ? { ricettaDone: false, ricettaAt: null } : {}) })));
     }
   });
 }
@@ -924,7 +925,7 @@ async function toRicetta(trip) {
   try {
     const res = await fetch(`${SYNC_CONFIG.ricetta}?action=inbox_add`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store',
-      body: JSON.stringify({ key, data: { kind: 'shopping', title: `Paklijst · ${trip.name}`, items: send.map(t => t.name + (t.note ? ` (${t.note})` : '')) } }),
+      body: JSON.stringify({ key, data: { kind: 'shopping', title: `Paklijst · ${trip.name}`, items: send.map(t => ({ text: t.name + (t.note ? ` (${t.note})` : ''), ref: t.id })) } }),
     });
     const d = await res.json().catch(() => null);
     if (!res.ok || !d?.ok) throw new Error(d?.error || `Ricetta gaf fout ${res.status}`);
@@ -934,6 +935,31 @@ async function toRicetta(trip) {
   } catch (e) {
     toast(e instanceof TypeError ? 'Ricetta is niet bereikbaar.' : e.message);
   }
+}
+
+// Wat in Ricetta is afgevinkt (of van de boodschappenlijst gehaald), hier ook afvinken
+let ricettaBusy = false, ricettaLast = 0;
+async function fromRicetta(trip, { quiet = false } = {}) {
+  const key = ls.get(RICETTA_KEY, '');
+  const sent = tripTasks(trip.id).filter(t => t.ricettaAt && !t.checked);
+  if (!key || !sent.length || ricettaBusy) return;
+  if (quiet && Date.now() - ricettaLast < 20000) return;
+  ricettaBusy = true; ricettaLast = Date.now();
+  try {
+    const res = await fetch(`${SYNC_CONFIG.ricetta}?action=shopping_status`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store',
+      body: JSON.stringify({ key, refs: sent.map(t => t.id) }),
+    });
+    const d = await res.json().catch(() => null);
+    if (!res.ok || !d?.ok) throw new Error(d?.error || `Ricetta gaf fout ${res.status}`);
+    const done = new Set([...(d.checked || []), ...(d.gone || [])]);
+    const now = Date.now();
+    const upd = sent.filter(t => done.has(t.id)).map(t => ({ ...t, checked: true, checkedBy: me()?.id || null, checkedAt: now, ricettaDone: true }));
+    if (upd.length) await Store.save(upd);
+    if (upd.length || !quiet) toast(upd.length ? `${upd.length} afgevinkt vanuit Ricetta.` : 'Nog niets afgevinkt in Ricetta.');
+  } catch (e) {
+    if (!quiet) toast(e instanceof TypeError ? 'Ricetta is niet bereikbaar.' : e.message);
+  } finally { ricettaBusy = false; }
 }
 
 function shareWho(r) {
@@ -1190,7 +1216,7 @@ document.addEventListener('click', async e => {
       if (!rec) return;
       const checked = !rec.checked;
       if (navigator.vibrate) navigator.vibrate(8);
-      await Store.save({ ...rec, checked, checkedBy: checked ? (me()?.id || null) : null, checkedAt: checked ? Date.now() : null });
+      await Store.save({ ...rec, checked, checkedBy: checked ? (me()?.id || null) : null, checkedAt: checked ? Date.now() : null, ricettaDone: false, ...(!checked && rec.ricettaDone ? { ricettaAt: null } : {}) });
       break;
     }
     case 'filter': ui.personFilter = v; render(); break;
@@ -1198,6 +1224,7 @@ document.addEventListener('click', async e => {
     case 'assign-mode': ui.assignMode = v; render(); break;
     case 'clear-search': ui.tripSearch = ''; render(); break;
     case 'to-ricetta': if (trip) toRicetta(trip); break;
+    case 'from-ricetta': if (trip) fromRicetta(trip); break;
     case 'edit-trip-task': if (rec) editTripTask(rec); break;
     case 'filter-menu': ui.filterOpen = !ui.filterOpen; render(); break;
     case 'hide-done': ui.hideDone = !ui.hideDone; ls.set('paklijst-hide-done', ui.hideDone); render(); break;
@@ -1207,7 +1234,7 @@ document.addEventListener('click', async e => {
     case 'trip-menu': if (trip) tripMenu(trip); break;
     case 'edit-trip-item': if (rec) editTripItem(rec); break;
     case 'reset-phase':
-      if (trip) await Store.save(tripTasks(trip.id).filter(t => t.phase === v && t.checked).map(t => ({ ...t, checked: false, checkedBy: null })));
+      if (trip) await Store.save(tripTasks(trip.id).filter(t => t.phase === v && t.checked).map(t => ({ ...t, checked: false, checkedBy: null, ...(t.ricettaDone ? { ricettaDone: false, ricettaAt: null } : {}) })));
       break;
     case 'edit-item': if (rec) editItem(rec); break;
     case 'assign': ui.assign = v || null; render(); break;
@@ -1283,6 +1310,10 @@ $('#addBtn').addEventListener('click', () => {
 });
 $('#backBtn').addEventListener('click', e => { location.hash = e.currentTarget.dataset.to || '#/'; });
 addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
+document.addEventListener('visibilitychange', () => {
+  const r = route();
+  if (document.visibilityState === 'visible' && r.name === 'reis' && r.sub === 'vouwwagen' && Store.get(r.id)) { ricettaLast = 0; fromRicetta(Store.get(r.id), { quiet: true }); }
+});
 addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
 
 /* ---------- Starten ---------- */

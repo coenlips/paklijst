@@ -14,7 +14,7 @@ je opent hem in Safari, zet hem op je beginscherm en daarna werkt hij als een ge
   - ☀️ / 🍂 **weer**: alleen mee bij warm of fris weer
 - **Reizen**: een nieuwe reis zet de paklijst klaar uit de gekozen standaardlijsten (of als kopie van een eerdere reis),
   met datum, aftellen, weer en wie er meegaan.
-- **Nog kopen of doen**: zelf dingen bijzetten (met de plusknop), wijzigen en verwijderen; wat je nog moet kopen stuur je met één knop naar de boodschappenlijst in Ricetta (deelsleutel invullen bij Instellingen).
+- **Nog kopen of doen**: zelf dingen bijzetten (met de plusknop), wijzigen en verwijderen; wat je nog moet kopen stuur je met één knop naar de boodschappenlijst in Ricetta (deelsleutel invullen bij Instellingen); wat je daar afvinkt, wordt hier vanzelf ook afgevinkt.
 - **Aantal** bij elk item (met − en +), in de standaardlijst en op de reis; wordt als bijv. "4× Stoelen" getoond.
 - **Wie pakt in**: per item in een standaardlijst aangeven wie het standaard inpakt (los per item of snel achter elkaar met de knoppen bovenaan); bij een nieuwe reis staat het dan bij die persoon.
 - **Van wie** los van **wie pakt in**: een item kan van Ella zijn en door Anne ingepakt worden. Bij een reiziger stel je in wie diens spullen inpakt (bijv. bij kinderen). Spullen van iemand die niet meegaat, komen niet op de reis. Op de reis filter je op wie inpakt of van wie het is, in één smalle filterbalk die bij omlaag scrollen wegschuift en bij omhoog scrollen terugkomt.
