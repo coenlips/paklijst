@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.9.1';
+const APP_VERSION = '1.9.2';
 
 /* ---------- Hulpjes ---------- */
 
@@ -445,6 +445,8 @@ function filterBar(all, travellers, field, count) {
   const chip = (v, label, extra = '') => `<button class="chip${ui.personFilter === v ? ' on' : ''}" data-act="filter" data-v="${v}"${extra}>${label}</button>`;
   return `<div class="filterbar${ui.barHidden && !ui.filterOpen ? ' tucked' : ''}${ui.filterOpen ? ' open' : ''}" id="filterbar">
     <div class="fb-row">
+      <button class="fb-more${active ? ' active' : ''}" data-act="filter-menu" aria-expanded="${!!ui.filterOpen}" aria-label="Meer filters">
+        <svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg>${active ? `<b>${active}</b>` : ''}</button>
       <span class="count-pill" title="Ingepakt van totaal">${count.done}/${count.total}</span>
       <div class="chips fb-chips" role="group" aria-label="Wie">
         ${chip('all', 'Iedereen')}
@@ -454,8 +456,6 @@ function filterBar(all, travellers, field, count) {
         }).join('')}
         ${chip('shared', owner ? 'Gedeeld' : 'Niemand')}
       </div>
-      <button class="fb-more${active ? ' active' : ''}" data-act="filter-menu" aria-expanded="${!!ui.filterOpen}" aria-label="Meer filters">
-        <svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg>${active ? `<b>${active}</b>` : ''}</button>
     </div>
     ${ui.filterOpen ? `<div class="fb-panel">
       ${travellers.length ? `<div class="mode-switch" role="group" aria-label="Personen filteren op">

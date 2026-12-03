@@ -330,3 +330,9 @@ body.with-progress .topbar { padding-bottom: 20px; border-bottom-color: transpar
 .count-row { display: flex; align-items: center; justify-content: space-between; margin: 4px 4px 14px; }
 .count-row h2 { margin: 0; font-size: 18px; }
 .round-toggle .emoji-img { display: block; }
+
+/* Filterbalk dichter onder de voortgang */
+#view[data-view="reis"] { padding-top: 2px; }
+/* Niet inzoomen door snel twee keer te tikken */
+html, body, button, a, label, input, select, textarea { touch-action: manipulation; }
+.filterbar { padding-top: 3px; }
