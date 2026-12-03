@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.11.0';
+const APP_VERSION = '1.11.1';
 
 /* ---------- Hulpjes ---------- */
 
@@ -700,7 +700,7 @@ function viewSettings() {
   </section>
   <section class="card"><h3>Samen afvinken</h3>${sync}</section>
   <section class="card"><h3>🛒 Ricetta</h3>
-    <p class="muted small">Stuur wat je nog moet kopen naar je boodschappenlijst in Ricetta. Kopieer je deelsleutel in Ricetta (Instellingen → Delen) en plak hem hier. Hij blijft alleen op deze telefoon.</p>
+    <p class="muted small">Stuur wat je nog moet kopen naar je boodschappenlijst in Ricetta. Kopieer je deelsleutel in Ricetta (Instellingen → Recepten &amp; koken → Paklijst koppelen) en plak hem hier. Hij blijft alleen op deze telefoon.</p>
     <form id="ricettaForm" class="stack"><input type="password" name="key" placeholder="Ricetta-deelsleutel" value="${esc(ls.get(RICETTA_KEY, ''))}" autocomplete="off" spellcheck="false">
     <button class="btn ghost">${ls.get(RICETTA_KEY, '') ? 'Bewaren' : 'Koppelen'}</button></form>
   </section>
