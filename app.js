@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.4.1';
+const APP_VERSION = '1.5.0';
 
 /* ---------- Hulpjes ---------- */
 
@@ -26,6 +26,15 @@ const stayTag = r => r.inTrailer ? '<span class="tag trailer" title="Blijft norm
   : r.inCar ? '<span class="tag trailer" title="Blijft normaal in de auto">🚗 in auto</span>' : '';
 const staysField = r => `<label>Blijft standaard in</label>${radios('stays', [['', 'Nergens'], ['trailer', '⛺ Vouwwagen'], ['car', '🚗 Auto']], stays(r))}
     <p class="muted small">Dan hoef je het alleen na te kijken, niet in te pakken.</p>`;
+// Aantal: leeg of 1 betekent gewoon één (of: niet van belang), vanaf 2 staat het voor de naam
+const readQty = v => { const n = parseInt(v, 10); return n > 1 ? Math.min(n, 999) : null; };
+const qtyText = r => r.qty > 1 ? `<b class="qty">${r.qty}×</b> ` : '';
+const qtyField = r => `<div class="field-label">Aantal</div><div class="qty-input">
+    <button type="button" class="qty-btn" data-q="-1" aria-label="Minder">−</button>
+    <input type="number" name="qty" inputmode="numeric" min="1" max="999" value="${r?.qty > 1 ? r.qty : ''}" placeholder="1" aria-label="Aantal">
+    <button type="button" class="qty-btn" data-q="1" aria-label="Meer">+</button></div>`;
+// Namen vergelijken: hoofdletters en een aantal vooraan ('4x stoelen' = 'Stoelen') tellen niet mee
+const sameName = x => String(x).trim().toLowerCase().replace(/^\d+\s*[x×]?\s+/, '');
 const plural = (n, one, more) => `${n} ${n === 1 ? one : more}`;
 const fmtDate = s => { const d = parseDate(s); return d ? d.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }) : ''; };
 const WEATHER = { warm: { icon: '☀️', name: 'Warm' }, fris: { icon: '🍂', name: 'Fris' }, beide: { icon: '🌦️', name: 'Allebei' } };
@@ -119,7 +128,7 @@ async function upgradeDefaults() {
     }
   }
   const gone = new Set(recs.map(r => r.id));
-  const norm = x => String(x).trim().toLowerCase();
+  const norm = sameName;
   const nameKey = r => r.type === 'item' ? 'i' + norm(r.name) : 't' + r.phase + norm(r.name);
   const have = new Set([...map.values()].filter(r => (r.type === 'item' || r.type === 'task') && !r.deleted && !gone.has(r.id) && tplOf(r) === STD).map(nameKey));
   for (const r of want) {
@@ -170,7 +179,7 @@ function progress(list) {
 function newTripItem(trip, src, personId) {
   return {
     id: uid(), type: 'tripItem', tripId: trip.id, sourceId: src.sourceId || src.id, personId: personId || null,
-    name: src.name, category: src.category, inTrailer: !!src.inTrailer, inCar: !!src.inCar, note: src.note || '', order: src.order ?? 999, checked: false,
+    name: src.name, category: src.category, inTrailer: !!src.inTrailer, inCar: !!src.inCar, qty: src.qty > 1 ? src.qty : null, note: src.note || '', order: src.order ?? 999, checked: false,
   };
 }
 
@@ -179,7 +188,7 @@ function newTripItem(trip, src, personId) {
 function missingFromBase(trip) {
   const tpls = new Set(tripTemplates(trip));
   const key = (a, b) => `${a}|${b || ''}`;
-  const norm = s => String(s).trim().toLowerCase();
+  const norm = sameName;
   const items = tripItems(trip.id);
   const have = new Set([...items.map(r => key(r.sourceId, r.personId)), ...items.map(r => key(norm(r.name), r.personId))]);
   const out = [];
@@ -380,7 +389,7 @@ function itemRow(r) {
   const by = r.checked && r.checkedBy && Store.get(r.checkedBy);
   return `<li class="row${r.checked ? ' checked' : ''}" data-id="${r.id}">
     <button class="check" data-act="toggle" data-id="${r.id}" aria-pressed="${!!r.checked}" aria-label="${esc(r.name)}"><span class="box">${ICON.check}</span>
-      <span class="label"><span class="name">${esc(r.name)}</span>
+      <span class="label"><span class="name">${qtyText(r)}${esc(r.name)}</span>
       <span class="meta">${r.personId ? personChip(r.personId, true) : ''}${stayTag(r)}${r.note ? `<span class="note">${esc(r.note)}</span>` : ''}${by ? `<span class="by">✓ ${esc(by.name)}</span>` : ''}</span></span>
     </button>
     <button class="icon-btn edit" data-act="edit-trip-item" data-id="${r.id}" aria-label="Wijzig ${esc(r.name)}">${ICON.edit}</button>
@@ -458,7 +467,7 @@ function viewBase(tpl) {
     const key = tpl.id + 'base' + c.id, closed = !q && ui.collapsed.has(key);
     html += `<section class="group">
       <button class="group-head" data-act="collapse" data-v="${key}" aria-expanded="${!closed}"><span class="gicon">${c.icon || '📦'}</span><span class="gname">${esc(c.name)}</span><span class="gcount">${list.length}</span><span class="chev${closed ? '' : ' open'}">${ICON.chevron}</span></button>
-      ${closed ? '' : `<ul class="rows">${list.map(i => `<li class="row plain${ui.assign && i.packer === ui.assign && !i.perPerson ? ' assigned' : ''}"><button class="check" data-act="${ui.assign ? 'assign-item' : 'edit-item'}" data-id="${i.id}"><span class="label"><span class="name">${esc(i.name)}</span>
+      ${closed ? '' : `<ul class="rows">${list.map(i => `<li class="row plain${ui.assign && i.packer === ui.assign && !i.perPerson ? ' assigned' : ''}"><button class="check" data-act="${ui.assign ? 'assign-item' : 'edit-item'}" data-id="${i.id}"><span class="label"><span class="name">${qtyText(i)}${esc(i.name)}</span>
         <span class="meta">${i.perPerson ? '<span class="tag">👤 per persoon</span>' : i.packer && Store.get(i.packer) ? personChip(i.packer, true) : ''}${stayTag(i)}${i.weather ? `<span class="tag">${WEATHER[i.weather].icon} ${i.weather}</span>` : ''}</span></span></button></li>`).join('')}
         ${c.id === '_overig' ? '' : `<li class="row add"><button class="check" data-act="new-item" data-v="${c.id}"><span class="label muted">+ Toevoegen aan ${esc(c.name)}</span></button></li>`}</ul>`}
     </section>`;
@@ -526,7 +535,7 @@ function templateMenu(tpl) {
       toast('Kopie gemaakt.');
     }
     if (m === 'defaults') {
-      const norm = x => String(x).trim().toLowerCase();
+      const norm = sameName;
       const names = new Set([...tplItems(tpl.id).map(i => 'i' + norm(i.name)), ...tplTasks(tpl.id).map(t => 't' + t.phase + norm(t.name))]);
       const add = defaultContent(tpl.id).filter(r => !names.has(r.type === 'item' ? 'i' + norm(r.name) : 't' + r.phase + norm(r.name)));
       const cats = seedCategories().filter(c => !Store.get(c.id));
@@ -715,7 +724,7 @@ async function shareTrip(trip, onlyMissing) {
   for (const c of [...categories(), { id: null, name: 'Overig' }]) {
     const list = items.filter(r => c.id ? r.category === c.id : !Store.get(r.category)).sort(byOrder);
     if (!list.length) continue;
-    text += `\n${c.name.toUpperCase()}\n` + list.map(r => `${r.checked ? '✓' : '☐'} ${r.name}${r.personId && Store.get(r.personId) ? ` (${Store.get(r.personId).name})` : ''}`).join('\n') + '\n';
+    text += `\n${c.name.toUpperCase()}\n` + list.map(r => `${r.checked ? '✓' : '☐'} ${r.qty > 1 ? r.qty + '× ' : ''}${r.name}${r.personId && Store.get(r.personId) ? ` (${Store.get(r.personId).name})` : ''}`).join('\n') + '\n';
   }
   try {
     if (navigator.share) await navigator.share({ title: trip.name, text });
@@ -728,9 +737,10 @@ async function shareTrip(trip, onlyMissing) {
 function tripItemForm(trip, r) {
   const ps = (trip.people || []).map(id => Store.get(id)).filter(Boolean);
   return `<label>Wat<input name="name" required value="${esc(r?.name || '')}" autocomplete="off"${r ? '' : ' autofocus'}></label>
+    ${qtyField(r)}
     <label>Categorie<select name="category">${catOptions(r?.category || ls.get('paklijst-last-cat', categories()[0]?.id))}</select></label>
     ${ps.length ? `<label>Wie pakt het in<select name="personId">${options([['', 'Niemand in het bijzonder'], ...ps.map(p => [p.id, `${p.emoji || ''} ${p.name}`])], r ? r.personId || '' : (ui.personFilter !== 'all' && ui.personFilter !== 'shared' ? ui.personFilter : ''))}</select></label>` : ''}
-    <label>Opmerking<input name="note" value="${esc(r?.note || '')}" placeholder="Bijv. 2 stuks, of: ligt op zolder"></label>
+    <label>Opmerking<input name="note" value="${esc(r?.note || '')}" placeholder="Bijv. ligt op zolder"></label>
     ${staysField(r)}
     ${r ? '' : `<label>Ook op een standaardlijst zetten (voor volgende reizen)<select name="toTpl">${options([['', 'Nee, alleen deze reis'], ...tripTemplates(trip).map(id => [id, `${Store.get(id).icon || ''} ${Store.get(id).name}`])], tripTemplates(trip)[0] || '')}</select></label>`}`;
 }
@@ -745,11 +755,11 @@ function addTripItem(trip) {
       const recs = [];
       let sourceId = null;
       if (fd.get('toTpl')) {
-        const base = { id: uid(), type: 'item', templateId: fd.get('toTpl'), name, category, perPerson: false, ...fromStays(fd.get('stays')), weather: '', order: 9000 + Store.list('item').length };
+        const base = { id: uid(), type: 'item', templateId: fd.get('toTpl'), name, category, perPerson: false, qty: readQty(fd.get('qty')), ...fromStays(fd.get('stays')), weather: '', order: 9000 + Store.list('item').length };
         recs.push(base);
         sourceId = base.id;
       }
-      const it = newTripItem(trip, { name, category, ...fromStays(fd.get('stays')), note: fd.get('note').trim(), order: 9000 }, fd.get('personId'));
+      const it = newTripItem(trip, { name, category, qty: readQty(fd.get('qty')), ...fromStays(fd.get('stays')), note: fd.get('note').trim(), order: 9000 }, fd.get('personId'));
       if (sourceId) it.sourceId = sourceId;
       recs.push(it);
       await Store.save(recs);
@@ -762,7 +772,7 @@ function editTripItem(r) {
   const trip = Store.get(r.tripId);
   const s = sheet('Wijzigen', tripItemForm(trip, r), {
     danger: 'Van deze reis halen',
-    onSubmit: fd => Store.save({ ...r, name: fd.get('name').trim(), category: fd.get('category'), personId: fd.get('personId') || null, note: fd.get('note').trim(), ...fromStays(fd.get('stays')) }),
+    onSubmit: fd => Store.save({ ...r, name: fd.get('name').trim(), category: fd.get('category'), personId: fd.get('personId') || null, qty: readQty(fd.get('qty')), note: fd.get('note').trim(), ...fromStays(fd.get('stays')) }),
   });
   s.onDanger(() => Store.remove(r));
 }
@@ -771,8 +781,9 @@ function editTripItem(r) {
 
 function itemForm(i, cat) {
   return `<label>Wat<input name="name" required value="${esc(i?.name || '')}" autocomplete="off"></label>
+    ${qtyField(i)}
     <label>Categorie<select name="category">${catOptions(i?.category || cat)}</select></label>
-    <label class="switch"><input type="checkbox" name="perPerson"${i?.perPerson ? ' checked' : ''}><span>👤 Per persoon (voor iedere reiziger apart)</span></label>
+    <label class="switch"><input type="checkbox" name="perPerson"${i?.perPerson ? ' checked' : ''}><span>👤 Per persoon (voor iedere reiziger apart; het aantal geldt dan per persoon)</span></label>
     ${people().length ? `<label class="packer">Wie pakt het in<select name="packer">${options([['', 'Niemand in het bijzonder'], ...people().map(p => [p.id, `${p.emoji || ''} ${p.name}`])], i?.packer && Store.get(i.packer) ? i.packer : '')}</select>
       <small class="muted">Bij een nieuwe reis staat het dan bij deze persoon, als die meegaat. Niet bij spullen per persoon: die pakt ieder zelf in.</small></label>` : ''}
     ${staysField(i)}
@@ -785,7 +796,7 @@ function editItem(i, cat) {
     onSubmit: fd => saveItem({
       ...(i || { id: uid(), type: 'item', templateId: route().id, order: 9000 + Store.list('item').length }),
       name: fd.get('name').trim(), category: fd.get('category'), perPerson: !!fd.get('perPerson'), ...fromStays(fd.get('stays')), weather: fd.get('weather'),
-      packer: fd.get('packer') || null,
+      packer: fd.get('packer') || null, qty: readQty(fd.get('qty')),
     }, i),
   });
   if (i) s.onDanger(() => Store.remove(i));
@@ -793,15 +804,21 @@ function editItem(i, cat) {
 
 // Item van een standaardlijst bewaren. Is 'wie pakt in' veranderd, dan schuift het mee op reizen die nog
 // moeten komen, zolang het daar nog niet is afgevinkt en nog bij de vorige inpakker (of niemand) stond.
+// Ook het aantal schuift zo mee, als het op de reis nog gelijk was aan het oude aantal.
 async function saveItem(next, prev) {
   const recs = [next];
-  const before = prev && !prev.perPerson ? prev.packer || null : null;
-  const after = next.perPerson ? null : next.packer || null;
-  if (prev && !prev.perPerson && !next.perPerson && before !== after) {
-    for (const r of Store.list('tripItem', r => r.sourceId === next.id && !r.checked && (r.personId || null) === before)) {
+  if (prev) {
+    const before = !prev.perPerson ? prev.packer || null : null;
+    const after = next.perPerson ? null : next.packer || null;
+    const movePacker = !prev.perPerson && !next.perPerson && before !== after;
+    const qBefore = prev.qty > 1 ? prev.qty : null, qAfter = next.qty > 1 ? next.qty : null;
+    for (const r of Store.list('tripItem', r => r.sourceId === next.id && !r.checked)) {
       const trip = Store.get(r.tripId);
       if (!trip || tripStatus(trip).past) continue;
-      recs.push({ ...r, personId: after && trip.people.includes(after) ? after : null });
+      const upd = { ...r };
+      if (movePacker && (r.personId || null) === before) upd.personId = after && trip.people.includes(after) ? after : null;
+      if (qBefore !== qAfter && (r.qty > 1 ? r.qty : null) === qBefore) upd.qty = qAfter;
+      if (upd.personId !== r.personId || upd.qty !== r.qty) recs.push(upd);
     }
   }
   await Store.save(recs);
@@ -956,6 +973,13 @@ document.addEventListener('click', async e => {
     case 'new-tpl': newTemplate(); break;
     case 'tpl-menu': if (route().name === 'lijst' && Store.get(route().id)) templateMenu(Store.get(route().id)); break;
   }
+});
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('.qty-input [data-q]');
+  if (!b) return;
+  const input = b.parentElement.querySelector('input');
+  input.value = Math.max(1, Math.min(999, (parseInt(input.value, 10) || 1) + Number(b.dataset.q)));
 });
 
 document.addEventListener('change', e => {

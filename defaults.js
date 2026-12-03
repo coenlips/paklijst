@@ -7,14 +7,14 @@
 // VERSION gaat omhoog als deze inhoud verandert. De app werkt dan bij wat je nog niet zelf
 // hebt gewijzigd; wat je zelf hebt aangepast of verwijderd, blijft zoals het is.
 //
-// Code per regel:  'Naam|categorie|vlaggen'
+// Code per regel:  'Naam|categorie|vlaggen|aantal'   (aantal mag weg; dan is het één)
 //   vlaggen: p = per persoon (komt bij elke reiziger op de lijst)
 //            v = blijft in de vouwwagen (alleen nakijken of het er nog is)
 //            a = blijft in de auto (alleen nakijken)
 //            w = alleen bij warm weer (zomer)
 //            f = alleen bij fris weer (voor- en najaar)
 const DEFAULTS = (() => {
-  const VERSION = 3;
+  const VERSION = 4;
 
   const CATEGORIES = [
     { id: 'vouwwagen', name: 'Vouwwagen', icon: '⛺' },
@@ -49,8 +49,8 @@ Grondzeil / tapijt voor de voortent|vouwwagen|
 Windscherm|vouwwagen|
 Reparatieset tentdoek|vouwwagen|v
 Muggengaas / klamboe|vouwwagen|w
-4x stoelen|interieur|
-2x relaxstoelen|interieur|
+Stoelen|interieur||4
+Relaxstoelen|interieur||2
 Tafel bamboe|interieur|
 Krukje + tafelblaadje|interieur|
 Extra tafel|interieur|
@@ -158,7 +158,7 @@ Water voor onderweg|koelbox|
 Slaapzak A+C|slapen|
 Slaapzak E|slapen|
 Slaapzak M|slapen|
-3x onderlakens|slapen|
+Onderlakens|slapen||3
 Kussenslopen|slapen|
 Fleecedeken|slapen|
 Pyjama|slapen|p
@@ -225,7 +225,7 @@ Reisstekker (wereldstekker)|elektronica|
 Batterijen|elektronica|
 Boeken|vrijetijd|
 Spelletjes|vrijetijd|
-2 stokken kaarten|vrijetijd|
+Stokken kaarten|vrijetijd||2
 Walkietalkies|vrijetijd|
 Verrekijkers|vrijetijd|
 Gooispelletjes|vrijetijd|
@@ -366,9 +366,9 @@ thuis|Wat we niet gebruikten noteren (volgende keer thuislaten?)
   const slug = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
   const items = ITEMS.trim().split('\n').map((line, i) => {
-    const [name, category, flags = ''] = line.split('|');
+    const [name, category, flags = '', qty = ''] = line.split('|');
     return {
-      id: 'd-' + slug(name), type: 'item', name, category,
+      id: 'd-' + slug(name), type: 'item', name, category, qty: Number(qty) > 1 ? Number(qty) : null,
       perPerson: flags.includes('p'), inTrailer: flags.includes('v'), inCar: flags.includes('a'),
       weather: flags.includes('w') ? 'warm' : flags.includes('f') ? 'fris' : '',
       order: i,

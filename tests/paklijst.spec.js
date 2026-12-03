@@ -283,6 +283,62 @@ test('blijft in de auto: aangeven in de lijst, zichtbaar en te verbergen op de r
   expect(errors).toEqual([]);
 });
 
+test('aantal bij items: in de lijst, op de reis, met plus en min, en meeschuiven', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.goto('/#/lijst/tpl-std');
+  await expect(page.locator('.row.plain:has-text("Stoelen") .qty').first()).toHaveText('4×');
+  // aantal instellen met de plusknop
+  await page.click('.row.plain:has-text("Theedoeken") .check');
+  await page.click('.sheet .qty-btn[data-q="1"]');
+  await page.click('.sheet .qty-btn[data-q="1"]');
+  await page.click('.sheet .qty-btn[data-q="1"]');
+  await page.click('.sheet .qty-btn[data-q="-1"]');
+  await expect(page.locator('.sheet input[name="qty"]')).toHaveValue('3');
+  await page.click('.sheet .link.strong');
+  await expect(page.locator('.row.plain:has-text("Theedoeken") .qty')).toHaveText('3×');
+  await newTrip(page);
+  await expect(page.locator('.row:has-text("Theedoeken") .qty')).toHaveText('3×');
+  // op de reis zelf aanpassen
+  await page.click('.row:has-text("Theedoeken") .edit');
+  await page.fill('.sheet input[name="qty"]', '5');
+  await page.click('.sheet .link.strong');
+  await expect(page.locator('.row:has-text("Theedoeken") .qty')).toHaveText('5×');
+  // in de lijst wijzigen schuift alleen mee waar het nog het oude aantal was
+  const trip = page.url();
+  for (const [name, n] of [['Theedoeken', '6'], ['Vaatdoeken', '4']]) {
+    await page.goto('/#/lijst/tpl-std');
+    await page.click(`.row.plain:has-text("${name}") .check`);
+    await page.fill('.sheet input[name="qty"]', n);
+    await page.click('.sheet .link.strong');
+  }
+  await page.goto(trip);
+  await expect(page.locator('.row:has-text("Theedoeken") .qty')).toHaveText('5×');
+  await expect(page.locator('.row:has-text("Vaatdoeken") .qty')).toHaveText('4×');
+  // zelf iets toevoegen met een aantal
+  await page.click('#addBtn');
+  await page.fill('.sheet input[name="name"]', 'Wasknijpers extra');
+  await page.fill('.sheet input[name="qty"]', '20');
+  await page.click('.sheet .link.strong');
+  await expect(page.locator('.row:has-text("Wasknijpers extra") .qty')).toHaveText('20×');
+  expect(errors).toEqual([]);
+});
+
+test('oude namen met een aantal ervoor geven geen dubbele items', async ({ page }) => {
+  await openApp(page);
+  await newTrip(page);
+  const trip = page.url();
+  // reis van vóór deze versie: '4x stoelen' als los item
+  await page.evaluate(async id => {
+    const r = tripItems(id).find(r => r.name === 'Stoelen');
+    await Store.save([{ ...r, name: '4x stoelen', qty: null, sourceId: 'd-4x-stoelen' }]);
+  }, trip.split('/').pop());
+  await page.click('[data-act="trip-menu"]');
+  await page.click('.sheet [data-m="update"]');
+  await expect(page.locator('#toast')).toBeVisible();
+  const names = await page.evaluate(id => tripItems(id).map(r => r.name).filter(n => /^(\d+x )?stoelen$/i.test(n)), trip.split('/').pop());
+  expect(names).toEqual(['4x stoelen']);
+});
+
 test('vouwwagen-checklists: afvinken en opnieuw beginnen', async ({ page }) => {
   const errors = await openApp(page);
   await newTrip(page);
