@@ -600,6 +600,51 @@ test('alle blokken in één keer in- en uitklappen', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('reis opslaan als nieuwe standaardlijst of een bestaande overschrijven', async ({ page }) => {
+  const errors = await openApp(page);
+  await addPerson(page, 'Anne');
+  await addPerson(page, 'Ella');
+  await newTrip(page);
+  // zelf iets toevoegen dat alleen van Ella is
+  await page.evaluate(async () => {
+    const trip = Store.list('trip')[0];
+    const ella = Store.list('person').find(p => p.name === 'Ella');
+    await Store.save(newTripItem(trip, { name: 'Blauwe knuffelbeer', category: tripItems(trip.id)[0].category, order: 1 }, { owner: ella.id, packer: ella.id, each: true }));
+  });
+  await page.click('[data-act="trip-menu"]');
+  await page.click('.sheet [data-m="totpl"]');
+  await expect(page.locator('.sheet header h2')).toHaveText('Opslaan als standaardlijst');
+  await page.fill('.sheet input[name="name"]', 'Onze zomer');
+  await page.click('.sheet .link.strong');
+  await expect(page).toHaveURL(/#\/lijst\/tpl-/);
+  await expect(page.locator('#title')).toHaveText('Onze zomer');
+  const r = await page.evaluate(() => {
+    const tpl = Store.list('template').find(t => t.name === 'Onze zomer');
+    const items = tplItems(tpl.id);
+    const tb = items.filter(i => i.name.startsWith('Tandenborstel'));
+    const knuf = items.find(i => i.name === 'Blauwe knuffelbeer');
+    const trip = Store.list('trip')[0];
+    return { n: items.length, tb: tb.length, tbPer: tb[0]?.perPerson, knuf: knuf && knuf.owners.map(o => Store.get(o).name), tasks: tplTasks(tpl.id).length, tripTasks: tripTasks(trip.id).length };
+  });
+  expect(r.tb).toBe(1);
+  expect(r.tbPer).toBe(true);
+  expect(r.knuf).toEqual(['Ella']);
+  expect(r.tasks).toBe(r.tripTasks);
+  // bestaande overschrijven: de vouwwagenlijst krijgt de knuffel erbij, ids blijven waar het kan
+  const before = await page.evaluate(() => tplItems('tpl-std').find(i => i.name === 'Kuipzeil').id);
+  await page.goBack();
+  await page.click('[data-act="trip-menu"]');
+  await page.click('.sheet [data-m="totpl"]');
+  await page.click('.sheet .seg-input label:has-text("Bestaande overschrijven")');
+  await page.selectOption('.sheet select[name="tpl"]', 'tpl-std');
+  page.once('dialog', d => d.accept());
+  await page.click('.sheet .link.strong');
+  await expect(page).toHaveURL(/#\/lijst\/tpl-std$/);
+  const after = await page.evaluate(() => ({ kuip: tplItems('tpl-std').find(i => i.name === 'Kuipzeil')?.id, knuf: !!tplItems('tpl-std').find(i => i.name === 'Blauwe knuffelbeer') }));
+  expect(after).toEqual({ kuip: before, knuf: true });
+  expect(errors).toEqual([]);
+});
+
 test('service worker: alle bestanden bestaan', async ({ page, request }) => {
   await page.goto('/');
   const files = await page.evaluate(async () => {

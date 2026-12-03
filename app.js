@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.17.0';
+const APP_VERSION = '1.18.0';
 
 /* ---------- Hulpjes ---------- */
 
@@ -866,6 +866,7 @@ function tripMenu(trip) {
     ${Store.list('trip').length > 1 ? '<button type="button" data-m="switch">🧳 Andere vakantie openen</button>' : ''}
     <button type="button" data-m="edit">✏️ Reis wijzigen</button>
     <button type="button" data-m="update">🔄 Bijwerken vanuit de standaardlijsten</button>
+    <button type="button" data-m="totpl">📋 Opslaan als standaardlijst</button>
     <button type="button" data-m="share">📤 Lijst delen als tekst</button>
     <button type="button" data-m="missing">📝 Wat nog mist delen</button>
     <button type="button" data-m="uncheck">↩️ Alles weer uitvinken</button>
@@ -876,6 +877,7 @@ function tripMenu(trip) {
     const m = b.dataset.m;
     closeSheet();
     if (m === 'switch') setTimeout(() => switchTrip(trip), 230);
+    if (m === 'totpl') setTimeout(() => saveTripAsTemplate(trip), 230);
     if (m === 'edit') setTimeout(() => editTrip(trip), 230);
     if (m === 'update') {
       const add = missingFromBase(trip);
@@ -889,6 +891,81 @@ function tripMenu(trip) {
       await Store.save([...tripItems(trip.id), ...tripTasks(trip.id)].filter(r => r.checked).map(r => ({ ...r, checked: false, checkedBy: null, ...(r.ricettaDone ? { ricettaDone: false, ricettaAt: null } : {}) })));
     }
   });
+}
+
+/* ----- Reis opslaan als standaardlijst ----- */
+
+// Maakt van de spullen en checklists van een reis de inhoud van een standaardlijst.
+// Regels van hetzelfde item voor verschillende reizigers worden weer één item: 'per persoon' als iedereen
+// het had (en het origineel ook per persoon was), anders met die reizigers aangevinkt bij Van wie.
+function tripToTemplate(trip, tplId) {
+  const old = new Map([...tplItems(tplId), ...tplTasks(tplId)].map(r => [r.id, r]));
+  const used = new Set();
+  const people = (trip.people || []).filter(id => Store.get(id));
+  const groups = new Map();
+  for (const r of tripItems(trip.id).sort(byOrder)) {
+    const k = sameName(r.name);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(r);
+  }
+  const items = [];
+  let n = 0;
+  for (const rows of groups.values()) {
+    const r = rows[0];
+    const src = Store.get(r.sourceId);
+    const owners = [...new Set(rows.map(ownerOf).filter(o => o && Store.get(o)))];
+    const shared = rows.some(x => !ownerOf(x));
+    const perPerson = !shared && !!src?.perPerson && people.length > 0 && people.every(p => owners.includes(p));
+    // wie pakt in: alleen bewaren als het niet vanzelf zo gaat
+    const packers = [...new Set(rows.map(x => x.personId || null))];
+    let packer = null;
+    if (shared && !owners.length) packer = Store.get(r.personId) ? r.personId : null;
+    else if (!perPerson && packers.length === 1 && packers[0] && rows.some(x => ownerOf(x) && packerFor(ownerOf(x), trip) !== packers[0])) packer = packers[0];
+    // een item dat al in deze lijst stond, houdt zijn id: dan blijven reizen eraan gekoppeld
+    const keepId = rows.map(x => x.sourceId).find(id => old.has(id) && old.get(id).type === 'item' && !used.has(id));
+    if (keepId) used.add(keepId);
+    const base = keepId ? old.get(keepId) : { id: uid(), type: 'item' };
+    items.push({
+      ...base, templateId: tplId, name: r.name, category: r.category, qty: r.qty > 1 ? r.qty : null,
+      perPerson, owners: perPerson || shared ? [] : owners, owner: null, packer,
+      inTrailer: !!r.inTrailer, inCar: !!r.inCar, weather: src?.weather || '', order: n++,
+    });
+  }
+  const tasks = tripTasks(trip.id).sort(byOrder).map((t, i) => {
+    const keep = t.sourceId && old.has(t.sourceId) && old.get(t.sourceId).type === 'task' && !used.has(t.sourceId) ? t.sourceId : null;
+    if (keep) used.add(keep);
+    return { ...(keep ? old.get(keep) : { id: uid(), type: 'task' }), templateId: tplId, name: t.name, phase: t.phase, order: i };
+  });
+  const gone = [...old.values()].filter(r => !used.has(r.id)).map(r => ({ id: r.id, type: r.type, deleted: true }));
+  return [...items, ...tasks, ...gone];
+}
+
+function saveTripAsTemplate(trip) {
+  const tpls = templates();
+  const s = sheet('Opslaan als standaardlijst', `
+    <p class="muted small">Alles wat nu op deze reis staat (spullen en Nog kopen of doen) wordt een standaardlijst. Wat is afgevinkt, telt niet: de lijst begint weer leeg.</p>
+    <label>Wat wil je doen</label>${radios('mode', [['new', '➕ Nieuwe lijst'], ...(tpls.length ? [['over', '♻️ Bestaande overschrijven']] : [])], 'new')}
+    <div class="totpl-new"><label>Naam<input name="name" value="${esc(trip.name)}" autocomplete="off"></label>
+      <label>Plaatje</label>${radios('icon', TPL_ICONS.map(e => [e, e]), TPL_ICONS[tpls.length % TPL_ICONS.length])}</div>
+    ${tpls.length ? `<div class="totpl-over"><label>Welke lijst<select name="tpl">${options(tpls.map(t => [t.id, `${t.icon || ''} ${t.name}`]), tripTemplates(trip)[0] || tpls[0].id)}</select></label>
+      <p class="muted small">⚠️ De inhoud van die lijst wordt vervangen door wat op deze reis staat. Reizen die al gemaakt zijn, blijven zoals ze zijn.</p></div>` : ''}`, {
+    submit: 'Opslaan',
+    onSubmit: async fd => {
+      let tpl;
+      if (fd.get('mode') === 'over') {
+        tpl = Store.get(fd.get('tpl'));
+        if (!tpl || !confirm(`De lijst "${tpl.name}" vervangen door de inhoud van ${trip.name}?`)) return false;
+      } else {
+        const name = String(fd.get('name') || '').trim();
+        if (!name) { toast('Geef de lijst een naam.'); return false; }
+        tpl = { id: 'tpl-' + uid(), type: 'template', name, icon: fd.get('icon'), order: tpls.length };
+      }
+      await Store.save([tpl, ...tripToTemplate(trip, tpl.id)]);
+      toast(fd.get('mode') === 'over' ? `${tpl.name} is bijgewerkt.` : `Standaardlijst ${tpl.name} gemaakt.`);
+      location.hash = `#/lijst/${tpl.id}`;
+    },
+  });
+  return s;
 }
 
 function switchTrip(current) {

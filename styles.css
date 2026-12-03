@@ -409,3 +409,7 @@ form:has(input[name="perPerson"]:checked) .who-fields .owners-field { display: n
 .pill-field small { display: block; margin-top: 8px; font-weight: 400; font-size: 13px; }
 .pill-pick .check-chip:first-child:has(input:checked) { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 form:has(input[name="perPerson"]:checked) .who-fields .pill-field.packer { display: none; }
+
+/* Reis opslaan als standaardlijst */
+form:has(input[name="mode"][value="new"]:checked) .totpl-over { display: none; }
+form:has(input[name="mode"][value="over"]:checked) .totpl-new { display: none; }
