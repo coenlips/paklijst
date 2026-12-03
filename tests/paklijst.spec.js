@@ -543,6 +543,43 @@ test('items kopiëren: op de reis en in de standaardlijst', async ({ page }) => 
   expect(errors).toEqual([]);
 });
 
+test('standaardlijst: meerdere reizigers aanvinken, per reiziger een regel op de reis', async ({ page }) => {
+  const errors = await openApp(page);
+  await addPerson(page, 'Anne');
+  await addPerson(page, 'Coen');
+  await addPerson(page, 'Ella');
+  await page.goto('/#/lijst/tpl-std');
+  await page.click('.row.plain:has-text("Luifel") .check');
+  await page.click('.sheet .owners-field label.check-chip:has-text("Anne")');
+  await page.click('.sheet .owners-field label.check-chip:has-text("Ella")');
+  await page.click('.sheet .link.strong');
+  await expect(page.locator('.row.plain:has-text("Luifel") .person')).toHaveCount(2);
+  await newTrip(page);
+  const who = () => page.evaluate(() => {
+    const trip = Store.list('trip')[0];
+    return tripItems(trip.id).filter(i => i.name === 'Luifel').map(i => Store.get(ownerOf(i))?.name || '-').sort();
+  });
+  expect(await who()).toEqual(['Anne', 'Ella']);
+  // in de lijst Ella weer uitvinken: schuift mee op de komende reis
+  const trip = page.url();
+  await page.goto('/#/lijst/tpl-std');
+  await page.click('.row.plain:has-text("Luifel") .check');
+  await page.click('.sheet .owners-field label.check-chip:has-text("Ella")');
+  await page.click('.sheet .link.strong');
+  await expect(page.locator('.sheet-wrap')).toHaveCount(0);
+  expect(await who()).toEqual(['Anne']);
+  // niemand: gedeeld, één regel
+  await page.click('.row.plain:has-text("Luifel") .check');
+  await page.click('.sheet .owners-field label.check-chip:has-text("Anne")');
+  await page.click('.sheet .link.strong');
+  await expect(page.locator('.sheet-wrap')).toHaveCount(0);
+  expect(await who()).toEqual(['-']);
+  // bijwerken vanuit de standaardlijst geeft geen dubbele
+  await page.goto(trip);
+  expect(await page.evaluate(() => missingFromBase(Store.list('trip')[0]).filter(i => i.name === 'Luifel').length)).toBe(0);
+  expect(errors).toEqual([]);
+});
+
 test('service worker: alle bestanden bestaan', async ({ page, request }) => {
   await page.goto('/');
   const files = await page.evaluate(async () => {

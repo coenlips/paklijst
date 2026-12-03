@@ -385,3 +385,10 @@ body.tabs-hidden .toast.has-action { bottom: calc(24px + var(--bottom)); }
 /* Kopiëren-knop in een wijzig-venster */
 .copy-btn { width: 100%; margin-top: 22px; }
 .copy-btn + .btn.danger { margin-top: 10px; }
+
+/* Van wie: reizigers aanvinken (standaardlijst) */
+.owners-field { margin: 14px 0 6px; }
+.owners-field .field-label { display: block; font-size: 13px; font-weight: 650; color: var(--muted); margin-bottom: 8px; }
+.owners-field small { display: block; margin-top: 8px; font-weight: 400; font-size: 13px; }
+form:has(input[name="perPerson"]:checked) .who-fields .owners-field { display: none; }
+.who-fields > label.packer { display: block; font-size: 13px; font-weight: 650; color: var(--muted); margin: 14px 0 6px; }
