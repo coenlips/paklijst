@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.6.1';
 
 /* ---------- Hulpjes ---------- */
 
@@ -425,7 +425,6 @@ function packerChip(id) {
 }
 function whoTags(owner, packer) {
   owner = Store.get(owner) ? owner : null; packer = Store.get(packer) ? packer : null;
-  if (owner && owner === packer) return personChip(owner, true);
   return (owner ? personChip(owner, true) : '') + (packer ? packerChip(packer) : owner ? '<span class="tag">🎒 niemand</span>' : '');
 }
 
