@@ -9,8 +9,8 @@ Het werkt op dezelfde manier als de online back-up van Ricetta (PHP + MySQL), ma
 2. Kopieer `config.example.php` naar `config.php` en vul de databasegegevens, een **gezinswachtwoord**
    en het adres van de app in (`https://paklijst.coenlips.nl`). Zet `config.php` nooit op GitHub.
 3. Upload `api.php`, `config.php` en `index.html` naar een map op je website (die met PHP en MySQL), bijvoorbeeld
-   `https://coenlips.nl/paklijst-api/`. Niet op `paklijst.coenlips.nl`: dat adres wijst naar GitHub Pages, en daar draait geen PHP.
-4. Test: open `https://coenlips.nl/paklijst-api/api.php?action=ping` → je moet `{"ok":true,"app":"paklijst"}` zien.
+   `https://coenlips.nl/api_paklijst/`. Niet op `paklijst.coenlips.nl`: dat adres wijst naar GitHub Pages, en daar draait geen PHP.
+4. Test: open `https://coenlips.nl/api_paklijst/api.php?action=ping` → je moet `{"ok":true,"app":"paklijst"}` zien.
 5. Zet het adres van `api.php` in `config.js` van de app.
 6. Log in de app op elke telefoon in met het gezinswachtwoord (Instellingen → Samen afvinken).
 

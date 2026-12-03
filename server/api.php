@@ -1,7 +1,7 @@
 <?php
 // Synchronisatieserver voor de Paklijst-app: alle telefoons van het gezin delen één lijst.
 // Zet dit bestand samen met config.php in een map op je website,
-// bijvoorbeeld https://jouwdomein.nl/paklijst-api/api.php
+// bijvoorbeeld https://jouwdomein.nl/api_paklijst/api.php
 // De tabellen worden bij de eerste aanroep vanzelf aangemaakt.
 
 declare(strict_types=1);
