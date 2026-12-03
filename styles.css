@@ -71,7 +71,9 @@ code { font-size: 13px; background: var(--line); padding: 1px 5px; border-radius
   background: color-mix(in srgb, var(--card) 92%, transparent);
   backdrop-filter: saturate(1.6) blur(14px); -webkit-backdrop-filter: saturate(1.6) blur(14px);
   border-top: 1px solid var(--line);
+  transition: transform .25s ease;
 }
+body.tabs-hidden .tabbar { transform: translateY(100%); }
 .tabbar a { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 0; font-size: 11px; font-weight: 600; color: var(--muted); text-decoration: none; border-radius: 12px; }
 .tabbar a span { font-size: 22px; line-height: 1.1; filter: grayscale(1); opacity: .6; }
 .tabbar a.on { color: var(--green); }
@@ -361,5 +363,11 @@ html, body, button, a, label, input, select, textarea { touch-action: manipulati
 .snack-tx b { display: block; font-size: 15px; }
 .snack-tx small { display: block; font-size: 13px; opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .toast button { flex: none; border: 0; background: var(--orange); color: #fff; font-weight: 750; font-size: 14px; padding: 9px 14px; border-radius: 999px; white-space: nowrap; }
-.fab { transition: transform .2s; }
+.fab { transition: transform .25s ease; }
 body.snack .fab { transform: translateY(-70px); }
+/* tabbalk weg: plusknop en meldingen zakken mee */
+body.tabs-hidden .fab { transform: translateY(66px); }
+body.tabs-hidden.snack .fab { transform: translateY(-4px); }
+body.tabs-hidden .toast { bottom: calc(80px + var(--bottom)); }
+body.tabs-hidden .toast.has-action { bottom: calc(24px + var(--bottom)); }
+.toast { transition: opacity .2s, transform .2s, bottom .25s ease; }

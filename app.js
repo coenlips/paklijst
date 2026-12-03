@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.13.1';
+const APP_VERSION = '1.13.2';
 
 /* ---------- Hulpjes ---------- */
 
@@ -487,8 +487,13 @@ function filterBar(all, travellers, field, count) {
 let lastY = scrollY;
 addEventListener('scroll', () => {
   const y = Math.max(0, scrollY), d = y - lastY;
+  if (y <= 40) document.body.classList.remove('tabs-hidden');
   if (Math.abs(d) < 6) return;
   lastY = y;
+  // tabbalk onderin: weg bij omlaag scrollen, terug bij omhoog (terugveren onderaan telt niet)
+  const atEnd = y + innerHeight >= document.documentElement.scrollHeight - 4;
+  if (d > 0 && y > 40) document.body.classList.add('tabs-hidden');
+  else if (d < 0 && !atEnd) document.body.classList.remove('tabs-hidden');
   const hide = d > 0 && y > 160;
   if (hide === !!ui.barHidden) return;
   ui.barHidden = hide;
@@ -1327,7 +1332,7 @@ $('#addBtn').addEventListener('click', () => {
   else newTrip();
 });
 $('#backBtn').addEventListener('click', e => { location.hash = e.currentTarget.dataset.to || '#/'; });
-addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
+addEventListener('hashchange', () => { render(); scrollTo(0, 0); document.body.classList.remove('tabs-hidden'); });
 document.addEventListener('visibilitychange', () => {
   const r = route();
   if (document.visibilityState === 'visible' && r.name === 'reis' && r.sub === 'vouwwagen' && Store.get(r.id)) { ricettaLast = 0; fromRicetta(Store.get(r.id), { quiet: true }); }
