@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.16.0';
+const APP_VERSION = '1.17.0';
 
 /* ---------- Hulpjes ---------- */
 
@@ -784,6 +784,10 @@ function closeSheet() {
   setTimeout(() => el.remove(), 220);
 }
 
+// Keuze uit reizigers als pillen (één te kiezen), met eerst een pil voor 'niemand in het bijzonder'
+const personPills = (name, ps, sel, none, attrs = '') => `<div class="chips wrap pill-pick">
+  <label class="chip check-chip"><input type="radio" name="${name}" value=""${sel ? '' : ' checked'}${attrs}><span>${esc(none)}</span></label>
+  ${ps.map(p => `<label class="chip check-chip" style="--pc:${personColor(p)}"><input type="radio" name="${name}" value="${p.id}"${sel === p.id ? ' checked' : ''}${attrs}><span>${esc(p.emoji || '🙂')} ${esc(p.name)}</span></label>`).join('')}</div>`;
 const options = (list, sel) => list.map(([v, t]) => `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(t)}</option>`).join('');
 const catOptions = sel => options(categories().map(c => [c.id, `${c.icon || ''} ${c.name}`]), sel);
 const radios = (name, list, sel) => `<div class="seg-input">${list.map(([v, t]) => `<label><input type="radio" name="${name}" value="${v}"${v === sel ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
@@ -1035,8 +1039,8 @@ function tripItemForm(trip, r, pre) {
       const pick = ui.personFilter !== 'all' && ui.personFilter !== 'shared' ? ui.personFilter : '';
       const owner = v ? ownerOf(v) || '' : ui.personMode === 'owner' ? pick : '';
       const packer = v ? v.personId || '' : ui.personMode === 'owner' ? (pick ? packerFor(pick, trip) : '') : pick;
-      return `<label>Van wie<select name="ownerId" data-packer-for="${trip.id}">${options([['', 'Gedeeld / van iedereen'], ...ps.map(p => [p.id, `${p.emoji || ''} ${p.name}`])], owner)}</select></label>
-    <label>Wie pakt het in<select name="personId">${options([['', 'Niemand in het bijzonder'], ...ps.map(p => [p.id, `${p.emoji || ''} ${p.name}`])], packer)}</select></label>`;
+      return `<div class="pill-field"><span class="field-label">Van wie</span>${personPills('ownerId', ps, owner, 'Gedeeld', ` data-packer-for="${trip.id}"`)}</div>
+    <div class="pill-field"><span class="field-label">Wie pakt het in</span>${personPills('personId', ps, packer, 'Niemand')}</div>`;
     })() : ''}
     <label>Opmerking<input name="note" value="${esc(v?.note || '')}" placeholder="Bijv. ligt op zolder"></label>
     ${staysField(v)}
@@ -1101,7 +1105,8 @@ function itemForm(i, cat, toTpl) {
       <div class="packer owners-field"><span class="field-label">Van wie</span>
       <div class="chips wrap">${people().map(p => `<label class="chip check-chip" style="--pc:${personColor(p)}"><input type="checkbox" name="owners" value="${p.id}"${i && ownersOf(i).includes(p.id) ? ' checked' : ''}><span>${esc(p.emoji || '🙂')} ${esc(p.name)}</span></label>`).join('')}</div>
       <small class="muted">Niemand aangevinkt: gedeeld, één keer op de lijst. Wel aangevinkt: op de reis krijgt iedere aangevinkte reiziger die meegaat een eigen regel.</small></div>
-      <label class="packer">Wie pakt het in<select name="packer">${options([['', 'Vanzelf: de eigenaar, of wie diens spullen inpakt'], ...people().map(p => [p.id, `${p.emoji || ''} ${p.name}`])], Store.get(i?.packer) ? i.packer : '')}</select></label>
+      <div class="packer pill-field"><span class="field-label">Wie pakt het in</span>${personPills('packer', people(), Store.get(i?.packer) ? i.packer : '', 'Vanzelf')}
+      <small class="muted">Vanzelf: de eigenaar zelf, of wie de spullen van die reiziger inpakt.</small></div>
       <small class="muted per-person-note">Bij spullen per persoon is ieder item van die persoon; wie het inpakt stel je in bij de reiziger (Instellingen).</small></div>` : ''}
     ${staysField(i)}
     <label>Mee bij</label>${radios('weather', [['', 'Altijd'], ['warm', '☀️ Warm'], ['fris', '🍂 Fris']], i?.weather || '')}`;
@@ -1363,8 +1368,12 @@ document.addEventListener('click', e => {
 
 document.addEventListener('change', e => {
   // Van wie gekozen op een reis: stel wie het inpakt alvast voor
-  const t = e.target.matches('select[name="ownerId"]') && Store.get(e.target.dataset.packerFor);
-  if (t) { const k = e.target.form.querySelector('select[name="personId"]'); if (k) k.value = e.target.value ? packerFor(e.target.value, t) : ''; }
+  const t = e.target.matches('input[name="ownerId"]') && Store.get(e.target.dataset.packerFor);
+  if (t) {
+    const v = e.target.value ? packerFor(e.target.value, t) : '';
+    const k = e.target.form.querySelector(`input[name="personId"][value="${v}"]`);
+    if (k) k.checked = true;
+  }
 
   if (e.target.id === 'importFile' && e.target.files[0]) importData(e.target.files[0]);
 });

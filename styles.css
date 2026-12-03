@@ -402,3 +402,10 @@ form:has(input[name="perPerson"]:checked) .who-fields .owners-field { display: n
 .fold-row { display: flex; justify-content: flex-end; margin: -4px 0 10px; }
 .count-tools .fold-all { padding: 0; width: 38px; justify-content: center; }
 .count-tools .fold-all span { display: none; }
+
+/* Keuze uit reizigers als pillen */
+.pill-field { margin: 14px 0 6px; }
+.pill-field .field-label { display: block; font-size: 13px; font-weight: 650; color: var(--muted); margin-bottom: 8px; }
+.pill-field small { display: block; margin-top: 8px; font-weight: 400; font-size: 13px; }
+.pill-pick .check-chip:first-child:has(input:checked) { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+form:has(input[name="perPerson"]:checked) .who-fields .pill-field.packer { display: none; }

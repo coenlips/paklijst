@@ -231,7 +231,7 @@ test('in de standaardlijst aangeven wie wat inpakt', async ({ page }) => {
   // via het item zelf
   await page.click('.assign-bar .chip:has-text("Wijzigen")');
   await page.click('.row.plain:has-text("Disselslot") .check');
-  await page.selectOption('.sheet select[name="packer"]', { label: '🧔 Coen' });
+  await page.click('.sheet .pill-field label.check-chip:has-text("Coen")');
   await page.click('.sheet .link.strong');
   await expect(page.locator('.row.plain:has-text("Disselslot") .person')).toContainText('Coen');
 
