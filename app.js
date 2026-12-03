@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.10.0';
+const APP_VERSION = '1.11.0';
 
 /* ---------- Hulpjes ---------- */
 
@@ -305,7 +305,7 @@ function render() {
   }
   const tab = { reis: 'reizen', lijst: 'lijsten', basislijst: 'lijsten', vouwwagen: 'lijsten' }[r.name] || r.name;
   $$('#tabbar a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
-  const fab = { reizen: 'Nieuwe reis', reis: r.sub === 'vouwwagen' ? '' : 'Iets toevoegen', lijsten: 'Nieuwe lijst', lijst: r.sub === 'checklists' ? 'Nieuwe taak' : 'Nieuw item' }[r.name] ?? '';
+  const fab = { reizen: 'Nieuwe reis', reis: r.sub === 'vouwwagen' ? 'Iets bijzetten' : 'Iets toevoegen', lijsten: 'Nieuwe lijst', lijst: r.sub === 'checklists' ? 'Nieuwe taak' : 'Nieuw item' }[r.name] ?? '';
   $('#addBtn').hidden = !fab;
   $('#addBtn').setAttribute('aria-label', fab);
   const focused = document.activeElement && document.activeElement.id;
@@ -527,10 +527,12 @@ function viewTripTasks(trip) {
       </button>
       ${closed ? '' : `<ul class="rows">${list.map(t => {
         const by = t.checked && t.checkedBy && Store.get(t.checkedBy);
-        return `<li class="row${t.checked ? ' checked' : ''}"><button class="check" data-act="toggle" data-id="${t.id}" aria-pressed="${!!t.checked}"><span class="box">${ICON.check}</span>
-          <span class="label"><span class="name">${esc(t.name)}</span>${by ? `<span class="meta"><span class="by">✓ ${esc(by.name)}</span></span>` : ''}</span></button></li>`;
+        const meta = (by ? `<span class="by">✓ ${esc(by.name)}</span>` : '') + (t.note ? `<span class="note">${esc(t.note)}</span>` : '') + (t.ricettaAt && !t.checked ? '<span class="tag">🛒 in Ricetta</span>' : '');
+        return `<li class="row${t.checked ? ' checked' : ''}" data-id="${t.id}"><button class="check" data-act="toggle" data-id="${t.id}" aria-pressed="${!!t.checked}"><span class="box">${ICON.check}</span>
+          <span class="label"><span class="name">${esc(t.name)}</span>${meta ? `<span class="meta">${meta}</span>` : ''}</span></button>
+          <button class="icon-btn edit" data-act="edit-trip-task" data-id="${t.id}" aria-label="Wijzig ${esc(t.name)}">${ICON.edit}</button></li>`;
       }).join('')}</ul>
-      ${p.done ? `<div class="pad"><button class="btn small ghost" data-act="reset-phase" data-v="${ph.id}">Opnieuw beginnen</button></div>` : ''}`}
+      ${ph.id === 'kopen' || p.done ? `<div class="pad btn-row">${ph.id === 'kopen' && p.done < p.total ? `<button class="btn small" data-act="to-ricetta">🛒 Naar Ricetta</button>` : ''}${p.done ? `<button class="btn small ghost" data-act="reset-phase" data-v="${ph.id}">Opnieuw beginnen</button>` : ''}</div>` : ''}`}
     </section>`;
   }
   if (!all.length) html += `<div class="empty"><p>Geen checklists. Kies ⋯ → Bijwerken vanuit de standaardlijsten.</p></div>`;
@@ -697,6 +699,11 @@ function viewSettings() {
     <div class="chips wrap">${ps.map(p => `<button class="chip${mine && mine.id === p.id ? ' on' : ''}" data-act="set-me" data-v="${p.id}" style="--pc:${personColor(p)}">${esc(p.emoji || '🙂')} ${esc(p.name)}</button>`).join('') || '<span class="muted small">Voeg eerst reizigers toe.</span>'}</div>
   </section>
   <section class="card"><h3>Samen afvinken</h3>${sync}</section>
+  <section class="card"><h3>🛒 Ricetta</h3>
+    <p class="muted small">Stuur wat je nog moet kopen naar je boodschappenlijst in Ricetta. Kopieer je deelsleutel in Ricetta (Instellingen → Delen) en plak hem hier. Hij blijft alleen op deze telefoon.</p>
+    <form id="ricettaForm" class="stack"><input type="password" name="key" placeholder="Ricetta-deelsleutel" value="${esc(ls.get(RICETTA_KEY, ''))}" autocomplete="off" spellcheck="false">
+    <button class="btn ghost">${ls.get(RICETTA_KEY, '') ? 'Bewaren' : 'Koppelen'}</button></form>
+  </section>
   <section class="card"><h3>Gegevens</h3>
     <div class="btn-row wrap"><button class="btn ghost" data-act="export">Back-up maken</button><button class="btn ghost" data-act="import">Back-up terugzetten</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
@@ -858,6 +865,75 @@ function switchTrip(current) {
     closeSheet();
     location.hash = b.dataset.trip ? '#/reis/' + b.dataset.trip : '#/';
   });
+}
+
+/* ----- Nog kopen of doen: zelf iets bijzetten ----- */
+
+function tripTaskForm(trip, t) {
+  const tpls = tripTemplates(trip).filter(id => Store.get(id));
+  return `<label>Wat<input name="name" required value="${esc(t?.name || '')}" autocomplete="off"></label>
+    <label>Moment<select name="phase">${options(DEFAULTS.PHASES.map(p => [p.id, `${p.icon} ${p.name}`]), t?.phase || ls.get('paklijst-last-phase', 'kopen'))}</select></label>
+    <label>Notitie<input name="note" value="${esc(t?.note || '')}" placeholder="Bijv. bij de bouwmarkt" autocomplete="off"></label>
+    ${t || !tpls.length ? '' : `<label>Ook op een standaardlijst zetten (voor volgende reizen)<select name="toTpl">${options([['', 'Nee, alleen deze reis'], ...tpls.map(id => [id, `${Store.get(id).icon || ''} ${Store.get(id).name}`])], '')}</select></label>`}`;
+}
+
+function addTripTask(trip) {
+  sheet('Iets bijzetten', tripTaskForm(trip, null), {
+    submit: 'Voeg toe',
+    onSubmit: async fd => {
+      const name = fd.get('name').trim(), phase = fd.get('phase');
+      ls.set('paklijst-last-phase', phase);
+      const recs = [];
+      let sourceId = null;
+      if (fd.get('toTpl')) {
+        const base = { id: uid(), type: 'task', templateId: fd.get('toTpl'), name, phase, order: 9000 + Store.list('task').length };
+        recs.push(base); sourceId = base.id;
+      }
+      recs.push({ id: uid(), type: 'tripTask', tripId: trip.id, sourceId, phase, name, note: fd.get('note').trim(), order: 9000, checked: false });
+      await Store.save(recs);
+      ui.collapsed.delete(trip.id + phase);
+      toast(`${name} toegevoegd.`);
+    },
+  });
+}
+
+function editTripTask(t) {
+  const s = sheet('Wijzigen', tripTaskForm(Store.get(t.tripId), t), {
+    danger: 'Van deze reis halen',
+    onSubmit: fd => Store.save({ ...t, name: fd.get('name').trim(), phase: fd.get('phase'), note: fd.get('note').trim() }),
+  });
+  s.onDanger(() => Store.remove(t));
+}
+
+/* ----- Boodschappen naar Ricetta ----- */
+
+const RICETTA_KEY = 'paklijst-ricetta-key';
+async function toRicetta(trip) {
+  const key = ls.get(RICETTA_KEY, '');
+  if (!key) {
+    toast('Vul eerst je Ricetta-deelsleutel in bij Instellingen.');
+    location.hash = '#/instellingen';
+    return;
+  }
+  const open = tripTasks(trip.id).filter(t => t.phase === 'kopen' && !t.checked).sort(byOrder);
+  let send = open.filter(t => !t.ricettaAt);
+  if (!send.length) {
+    if (!open.length || !confirm('Alles staat al in Ricetta. Nog een keer sturen?')) return;
+    send = open;
+  }
+  try {
+    const res = await fetch(`${SYNC_CONFIG.ricetta}?action=inbox_add`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store',
+      body: JSON.stringify({ key, data: { kind: 'shopping', title: `Paklijst · ${trip.name}`, items: send.map(t => t.name + (t.note ? ` (${t.note})` : '')) } }),
+    });
+    const d = await res.json().catch(() => null);
+    if (!res.ok || !d?.ok) throw new Error(d?.error || `Ricetta gaf fout ${res.status}`);
+    const now = Date.now();
+    await Store.save(send.map(t => ({ ...t, ricettaAt: now })));
+    toast(`${send.length} ${send.length === 1 ? 'ding' : 'dingen'} naar Ricetta gestuurd. Open Ricetta om ze te zien.`);
+  } catch (e) {
+    toast(e instanceof TypeError ? 'Ricetta is niet bereikbaar.' : e.message);
+  }
 }
 
 function shareWho(r) {
@@ -1121,6 +1197,8 @@ document.addEventListener('click', async e => {
     case 'person-mode': ui.personMode = v; ls.set('paklijst-person-mode', v); render(); break;
     case 'assign-mode': ui.assignMode = v; render(); break;
     case 'clear-search': ui.tripSearch = ''; render(); break;
+    case 'to-ricetta': if (trip) toRicetta(trip); break;
+    case 'edit-trip-task': if (rec) editTripTask(rec); break;
     case 'filter-menu': ui.filterOpen = !ui.filterOpen; render(); break;
     case 'hide-done': ui.hideDone = !ui.hideDone; ls.set('paklijst-hide-done', ui.hideDone); render(); break;
     case 'hide-trailer': ui.hideTrailer = !ui.hideTrailer; ls.set('paklijst-hide-trailer', ui.hideTrailer); render(); break;
@@ -1175,6 +1253,14 @@ document.addEventListener('input', e => {
   if (e.target.id === 'tripSearch') { ui.tripSearch = e.target.value; render(); }
 });
 document.addEventListener('submit', async e => {
+  if (e.target.id === 'ricettaForm') {
+    e.preventDefault();
+    const key = String(new FormData(e.target).get('key') || '').trim();
+    ls.set(RICETTA_KEY, key);
+    toast(key ? 'Ricetta gekoppeld op deze telefoon.' : 'Ricetta ontkoppeld.');
+    render();
+    return;
+  }
   if (e.target.id !== 'loginForm') return;
   e.preventDefault();
   const btn = $('button', e.target);
@@ -1190,7 +1276,7 @@ document.addEventListener('submit', async e => {
 
 $('#addBtn').addEventListener('click', () => {
   const r = route();
-  if (r.name === 'reis' && Store.get(r.id)) addTripItem(Store.get(r.id));
+  if (r.name === 'reis' && Store.get(r.id)) r.sub === 'vouwwagen' ? addTripTask(Store.get(r.id)) : addTripItem(Store.get(r.id));
   else if (r.name === 'lijst' && Store.get(r.id)) r.sub === 'checklists' ? editTask(null) : editItem(null, categories()[0]?.id);
   else if (r.name === 'lijsten') newTemplate();
   else newTrip();

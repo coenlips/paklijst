@@ -459,6 +459,45 @@ test('zoeken op de reis', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('nog kopen of doen: zelf iets bijzetten en boodschappen naar Ricetta', async ({ page }) => {
+  const errors = await openApp(page);
+  const sent = [];
+  await page.route('https://api.ricetta-app.nl/**', async route => {
+    sent.push(JSON.parse(route.request().postData()));
+    await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ ok: true }) });
+  });
+  await newTrip(page);
+  await page.click('.round-toggle');
+  await expect(page).toHaveURL(/vouwwagen$/);
+  await page.click('#addBtn');
+  await page.fill('.sheet input[name="name"]', 'Houtskool');
+  await page.selectOption('.sheet select[name="phase"]', 'kopen');
+  await page.fill('.sheet input[name="note"]', '2 zakken');
+  await page.click('.sheet .link.strong');
+  await expect(page.locator('.row', { hasText: 'Houtskool' })).toContainText('2 zakken');
+  // wijzigen
+  await page.click('.row:has-text("Houtskool") [data-act="edit-trip-task"]');
+  await page.fill('.sheet input[name="name"]', 'Briketten');
+  await page.click('.sheet .link.strong');
+  await expect(page.locator('.row', { hasText: 'Briketten' })).toHaveCount(1);
+  // zonder deelsleutel: eerst naar Instellingen
+  await page.click('[data-act="to-ricetta"]');
+  await expect(page).toHaveURL(/instellingen/);
+  await page.fill('#ricettaForm input[name="key"]', 'abc123');
+  await page.click('#ricettaForm button');
+  await page.goBack();
+  await expect(page).toHaveURL(/vouwwagen$/);
+  await page.click('[data-act="to-ricetta"]');
+  await expect(page.locator('.row', { hasText: 'Briketten' })).toContainText('in Ricetta');
+  expect(sent.length).toBe(1);
+  expect(sent[0].key).toBe('abc123');
+  expect(sent[0].data.kind).toBe('shopping');
+  expect(sent[0].data.items).toContain('Briketten (2 zakken)');
+  const open = await page.evaluate(() => tripTasks(Store.list('trip')[0].id).filter(t => t.phase === 'kopen' && !t.checked).length);
+  expect(sent[0].data.items.length).toBe(open);
+  expect(errors).toEqual([]);
+});
+
 test('service worker: alle bestanden bestaan', async ({ page, request }) => {
   await page.goto('/');
   const files = await page.evaluate(async () => {
