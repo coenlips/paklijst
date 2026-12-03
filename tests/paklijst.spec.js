@@ -419,6 +419,30 @@ test('kopie van een eerdere reis neemt zelf toegevoegde dingen mee', async ({ pa
   expect(errors).toEqual([]);
 });
 
+test('opent op de eerstvolgende vakantie; via ... naar een andere', async ({ page }) => {
+  const errors = await openApp(page);
+  const ids = await page.evaluate(async () => {
+    const d = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+    const t = (id, name, start, end) => ({ id, type: 'trip', name, start, end, weather: 'warm', people: [], templates: ['tpl-std'] });
+    await Store.save([t('t-old', 'Vorig jaar', d(-400), d(-380)), t('t-later', 'Herfst', d(120), d(127)), t('t-next', 'Zomer', d(30), d(50))]);
+    return true;
+  });
+  expect(ids).toBe(true);
+  await page.goto('/');
+  await expect(page).toHaveURL(/#\/reis\/t-next$/);
+  await expect(page.locator('#title')).toHaveText('Zomer');
+  await page.click('[data-act="trip-menu"]');
+  await page.click('.sheet [data-m="switch"]');
+  await expect(page.locator('.sheet .trip-switch')).toContainText('Vorig jaar');
+  await page.click('.sheet [data-trip="t-later"]');
+  await expect(page).toHaveURL(/#\/reis\/t-later$/);
+  await expect(page.locator('#title')).toHaveText('Herfst');
+  // terug naar het overzicht kan nog steeds
+  await page.click('#backBtn');
+  await expect(page.locator('#view')).toContainText('Vorig jaar');
+  expect(errors).toEqual([]);
+});
+
 test('service worker: alle bestanden bestaan', async ({ page, request }) => {
   await page.goto('/');
   const files = await page.evaluate(async () => {

@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.7.1';
+const APP_VERSION = '1.8.0';
 
 /* ---------- Hulpjes ---------- */
 
@@ -337,8 +337,12 @@ function tripCard(t) {
   </a>`;
 }
 
+const tripsByDate = () => Store.list('trip').sort((a, b) => (a.start || '9').localeCompare(b.start || '9'));
+// De eerstvolgende vakantie (of die van nu): daar opent de app mee
+const nextTrip = () => tripsByDate().find(t => !tripStatus(t).past) || null;
+
 function viewTrips() {
-  const trips = Store.list('trip').sort((a, b) => (a.start || '9').localeCompare(b.start || '9'));
+  const trips = tripsByDate();
   const now = trips.filter(t => !tripStatus(t).past), past = trips.filter(t => tripStatus(t).past).reverse();
   let html = '';
   if (!people().length) {
@@ -777,6 +781,7 @@ function editTrip(trip) {
 
 function tripMenu(trip) {
   const s = sheet(trip.name, `<div class="menu">
+    ${Store.list('trip').length > 1 ? '<button type="button" data-m="switch">🧳 Andere vakantie openen</button>' : ''}
     <button type="button" data-m="edit">✏️ Reis wijzigen</button>
     <button type="button" data-m="update">🔄 Bijwerken vanuit de standaardlijsten</button>
     <button type="button" data-m="share">📤 Lijst delen als tekst</button>
@@ -788,6 +793,7 @@ function tripMenu(trip) {
     if (!b) return;
     const m = b.dataset.m;
     closeSheet();
+    if (m === 'switch') setTimeout(() => switchTrip(trip), 230);
     if (m === 'edit') setTimeout(() => editTrip(trip), 230);
     if (m === 'update') {
       const add = missingFromBase(trip);
@@ -800,6 +806,27 @@ function tripMenu(trip) {
       if (!confirm('Alles op de paklijst en bij Nog kopen of doen weer uitvinken?')) return;
       await Store.save([...tripItems(trip.id), ...tripTasks(trip.id)].filter(r => r.checked).map(r => ({ ...r, checked: false, checkedBy: null })));
     }
+  });
+}
+
+function switchTrip(current) {
+  const trips = tripsByDate();
+  const now = trips.filter(t => !tripStatus(t).past), past = trips.filter(t => tripStatus(t).past).reverse();
+  const row = t => {
+    const st = tripStatus(t), p = progress(tripItems(t.id));
+    return `<button type="button" data-trip="${t.id}"${t.id === current.id ? ' class="current"' : ''}>
+      <span>${esc(t.name)}<small class="muted">${t.start ? fmtDate(t.start) : 'Geen datum'}${st.label ? ' · ' + st.label : ''} · ${p.pct}%</small></span>${t.id === current.id ? ICON.check : ''}</button>`;
+  };
+  const s = sheet('Andere vakantie', `<div class="menu trip-switch">
+    ${now.length ? `<h3>Komend</h3>${now.map(row).join('')}` : ''}
+    ${past.length ? `<h3>Geweest</h3>${past.map(row).join('')}` : ''}
+    <button type="button" data-trip="">📋 Alle vakanties</button>
+  </div>`);
+  s.el.addEventListener('click', e => {
+    const b = e.target.closest('[data-trip]');
+    if (!b) return;
+    closeSheet();
+    location.hash = b.dataset.trip ? '#/reis/' + b.dataset.trip : '#/';
   });
 }
 
@@ -1144,6 +1171,9 @@ addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
 
 const ready = (async () => {
   await Store.load();
+  // bij het openen van de app meteen naar de eerstvolgende vakantie
+  const first = (!location.hash || location.hash === '#/' || location.hash === '#') && nextTrip();
+  if (first) history.replaceState(null, '', '#/reis/' + first.id);
   render();
   Sync.onChange(() => { if (route().name === 'instellingen') render(); });
   Sync.init(recs => { Store.applyRemote(recs); render(); });

@@ -313,3 +313,10 @@ body.with-progress .topbar { padding-bottom: 20px; border-bottom-color: transpar
 .top-progress .bar { height: 6px; }
 .top-progress b { font-size: 13px; font-weight: 750; color: var(--green); min-width: 36px; text-align: right; line-height: 1; }
 .top-progress.full .bar i { background: var(--green); }
+
+/* Andere vakantie kiezen */
+.trip-switch h3 { margin: 14px 4px 2px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.trip-switch button { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; }
+.trip-switch button small { display: block; font-size: 14px; margin-top: 2px; }
+.trip-switch button.current { color: var(--green); font-weight: 700; }
+.trip-switch svg { color: var(--green); flex: none; }
