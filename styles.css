@@ -38,7 +38,7 @@ html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0; background: var(--bg); color: var(--ink);
   font: 16px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
-  padding: calc(56px + var(--top)) 0 calc(84px + var(--bottom));
+  padding: calc(var(--hdr) + var(--top)) 0 calc(84px + var(--bottom));
   min-height: 100vh;
 }
 a { color: var(--green); }
@@ -55,7 +55,7 @@ code { font-size: 13px; background: var(--line); padding: 1px 5px; border-radius
 .topbar {
   position: fixed; top: 0; left: 0; right: 0; z-index: 20;
   display: flex; align-items: center; gap: 4px;
-  padding: var(--top) 8px 0; height: calc(56px + var(--top));
+  padding: var(--top) 8px 0; height: calc(var(--hdr) + var(--top));
   background: color-mix(in srgb, var(--bg) 88%, transparent);
   backdrop-filter: saturate(1.6) blur(14px); -webkit-backdrop-filter: saturate(1.6) blur(14px);
   border-bottom: 1px solid var(--line);
@@ -280,7 +280,7 @@ form:has(input[name="perPerson"]:checked) .who-fields .per-person-note { display
 
 /* Filterbalk op de reis */
 .filterbar {
-  position: sticky; top: calc(56px + var(--top)); z-index: 12; margin: 0 -14px 10px; padding: 8px 10px;
+  position: sticky; top: calc(var(--hdr) + var(--top)); z-index: 12; margin: 0 -14px 10px; padding: 8px 10px;
   background: color-mix(in srgb, var(--bg) 90%, transparent);
   backdrop-filter: saturate(1.6) blur(14px); -webkit-backdrop-filter: saturate(1.6) blur(14px);
   border-bottom: 1px solid transparent; transition: transform .25s ease, border-color .2s;
@@ -304,3 +304,12 @@ form:has(input[name="perPerson"]:checked) .who-fields .per-person-note { display
 .fb-toggle.on i { background: var(--green); }
 .fb-toggle.on i::after { transform: translateX(16px); }
 .fb-chips { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 6px, #000 calc(100% - 18px), transparent); mask-image: linear-gradient(90deg, transparent 0, #000 6px, #000 calc(100% - 18px), transparent); padding-right: 16px; }
+
+/* Voortgang onder de titel */
+:root { --hdr: 56px; }
+body.with-progress { --hdr: 76px; }
+body.with-progress .topbar { padding-bottom: 20px; border-bottom-color: transparent; }
+.top-progress { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 10px; padding: 0 14px 9px; }
+.top-progress .bar { height: 6px; }
+.top-progress b { font-size: 13px; font-weight: 750; color: var(--green); min-width: 36px; text-align: right; line-height: 1; }
+.top-progress.full .bar i { background: var(--green); }

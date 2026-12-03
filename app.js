@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.7.1';
 
 /* ---------- Hulpjes ---------- */
 
@@ -266,13 +266,14 @@ function route() {
 function render() {
   const r = route();
   const view = $('#view');
-  const top = { title: 'Paklijst', back: false, actions: '' };
+  const top = { title: 'Paklijst', back: false, actions: '', progress: null };
   let html = '';
   if (r.name === 'reis' && Store.get(r.id)) {
     const trip = Store.get(r.id);
     top.title = trip.name; top.back = true;
     top.actions = `<button class="icon-btn" data-act="trip-menu" aria-label="Meer">${ICON.more}</button>`;
     html = r.sub === 'vouwwagen' ? viewTripTasks(trip) : viewTripItems(trip);
+    top.progress = progress(r.sub === 'vouwwagen' ? tripTasks(trip.id) : tripItems(trip.id));
   } else if (r.name === 'lijst' && Store.get(r.id)) {
     const tpl = Store.get(r.id);
     top.title = tpl.name; top.back = '#/lijsten';
@@ -291,6 +292,15 @@ function render() {
   $('#backBtn').hidden = !top.back;
   $('#backBtn').dataset.to = typeof top.back === 'string' ? top.back : '#/';
   $('#topActions').innerHTML = top.actions;
+  // voortgang als scheiding tussen de titel en de lijst
+  const tp = $('#topProgress');
+  tp.hidden = !top.progress;
+  document.body.classList.toggle('with-progress', !!top.progress);
+  if (top.progress) {
+    $('i', tp).style.width = top.progress.pct + '%';
+    $('b', tp).textContent = top.progress.pct + '%';
+    tp.classList.toggle('full', top.progress.total > 0 && top.progress.done === top.progress.total);
+  }
   const tab = { reis: 'reizen', lijst: 'lijsten', basislijst: 'lijsten', vouwwagen: 'lijsten' }[r.name] || r.name;
   $$('#tabbar a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
   const fab = { reizen: 'Nieuwe reis', reis: r.sub === 'vouwwagen' ? '' : 'Iets toevoegen', lijsten: 'Nieuwe lijst', lijst: r.sub === 'checklists' ? 'Nieuwe taak' : 'Nieuw item' }[r.name] ?? '';
@@ -375,7 +385,6 @@ function viewTripItems(trip) {
 
   let html = `<div class="trip-info"><span>${trip.start ? `${fmtDate(trip.start)}${trip.end ? ' – ' + fmtDate(trip.end) : ''}` : 'Geen datum'} · ${WEATHER[trip.weather]?.icon || ''} ${WEATHER[trip.weather]?.name || ''}</span>${st.label ? `<span class="badge${st.soon || st.now ? ' hot' : ''}">${st.label}</span>` : ''}</div>`;
   html += tripTabs(trip, 'items');
-  html += `<div class="progress-row"><div class="bar big"><i style="width:${p.pct}%"></i></div><b>${p.pct}%</b></div>`;
   if (p.total && p.done === p.total) html += `<div class="card done-card">🎉 Alles ingepakt! Nog even de <a href="#/reis/${trip.id}/vouwwagen">vertrekcheck</a> doen.</div>`;
 
   html += filterBar(all, travellers, field);
