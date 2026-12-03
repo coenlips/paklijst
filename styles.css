@@ -345,3 +345,9 @@ html, body, button, a, label, input, select, textarea { touch-action: manipulati
 .fb-search input::-webkit-search-cancel-button { display: none; }
 .fb-search input:focus { outline: none; border-color: var(--green); }
 .fb-clear { position: absolute; right: 5px; top: 5px; width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--line); font-size: 12px; color: var(--muted); display: grid; place-items: center; }
+
+/* Snel verwijderen in de checklist */
+.row .icon-btn.del { color: var(--muted); margin-left: -8px; }
+.row .icon-btn.del svg { width: 20px; height: 20px; }
+.toast.has-action { pointer-events: auto; display: flex; align-items: center; gap: 10px; }
+.toast button { border: 0; background: none; color: var(--orange); font-weight: 750; padding: 4px 0; font-size: inherit; }

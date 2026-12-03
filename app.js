@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.12.0';
+const APP_VERSION = '1.13.0';
 
 /* ---------- Hulpjes ---------- */
 
@@ -41,12 +41,19 @@ const WEATHER = { warm: { icon: '☀️', name: 'Warm' }, fris: { icon: '🍂', 
 const EMOJI = ['🧔', '👩', '👨', '👱‍♀️', '👦', '👧', '🧒', '👶', '👵', '👴', '🐶', '🐱'];
 const COLORS = ['#2f6f5e', '#d9733b', '#3b6fb6', '#b8478a', '#8a6d1f', '#6a4fb3', '#2f8f9d', '#a33d3d'];
 
-function toast(msg) {
+function toast(msg, action) {
   const el = $('#toast');
   el.textContent = msg;
+  el.classList.toggle('has-action', !!action);
+  if (action) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = action.label;
+    b.onclick = () => { el.classList.remove('show'); action.fn(); };
+    el.append(' ', b);
+  }
   el.classList.add('show');
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => el.classList.remove('show'), 2600);
+  toast.t = setTimeout(() => el.classList.remove('show'), action ? 5000 : 2600);
 }
 
 /* ---------- Gegevens ---------- */
@@ -350,6 +357,7 @@ const ICON = {
   check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   chevron: '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',
   edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>',
+  x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
 };
 
 /* ----- Reizen ----- */
@@ -531,7 +539,8 @@ function viewTripTasks(trip) {
         const meta = (by ? `<span class="by">✓ ${esc(by.name)}</span>` : '') + (t.note ? `<span class="note">${esc(t.note)}</span>` : '') + (t.ricettaAt && !t.checked ? '<span class="tag">🛒 in Ricetta</span>' : '') + (t.ricettaDone && t.checked ? '<span class="tag">🛒 gekocht via Ricetta</span>' : '');
         return `<li class="row${t.checked ? ' checked' : ''}" data-id="${t.id}"><button class="check" data-act="toggle" data-id="${t.id}" aria-pressed="${!!t.checked}"><span class="box">${ICON.check}</span>
           <span class="label"><span class="name">${esc(t.name)}</span>${meta ? `<span class="meta">${meta}</span>` : ''}</span></button>
-          <button class="icon-btn edit" data-act="edit-trip-task" data-id="${t.id}" aria-label="Wijzig ${esc(t.name)}">${ICON.edit}</button></li>`;
+          <button class="icon-btn edit" data-act="edit-trip-task" data-id="${t.id}" aria-label="Wijzig ${esc(t.name)}">${ICON.edit}</button>
+          <button class="icon-btn del" data-act="del-trip-task" data-id="${t.id}" aria-label="Verwijder ${esc(t.name)}">${ICON.x}</button></li>`;
       }).join('')}</ul>
       ${ph.id === 'kopen' || p.done ? `<div class="pad btn-row">${ph.id === 'kopen' && p.done < p.total ? `<button class="btn small" data-act="to-ricetta">🛒 Naar Ricetta</button>` : ''}${ph.id === 'kopen' && list.some(t => t.ricettaAt && !t.checked) ? `<button class="btn small ghost" data-act="from-ricetta">🔄 Afgevinkt in Ricetta</button>` : ''}${p.done ? `<button class="btn small ghost" data-act="reset-phase" data-v="${ph.id}">Opnieuw beginnen</button>` : ''}</div>` : ''}`}
     </section>`;
@@ -1226,6 +1235,11 @@ document.addEventListener('click', async e => {
     case 'to-ricetta': if (trip) toRicetta(trip); break;
     case 'from-ricetta': if (trip) fromRicetta(trip); break;
     case 'edit-trip-task': if (rec) editTripTask(rec); break;
+    case 'del-trip-task': if (rec) {
+      const keep = { ...rec };
+      await Store.remove(rec);
+      toast(`${keep.name} verwijderd.`, { label: 'Ongedaan maken', fn: () => Store.save({ ...keep, deleted: false }) });
+    } break;
     case 'filter-menu': ui.filterOpen = !ui.filterOpen; render(); break;
     case 'hide-done': ui.hideDone = !ui.hideDone; ls.set('paklijst-hide-done', ui.hideDone); render(); break;
     case 'hide-trailer': ui.hideTrailer = !ui.hideTrailer; ls.set('paklijst-hide-trailer', ui.hideTrailer); render(); break;

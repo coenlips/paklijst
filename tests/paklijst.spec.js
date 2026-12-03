@@ -483,6 +483,11 @@ test('nog kopen of doen: zelf iets bijzetten en boodschappen naar Ricetta', asyn
   await page.fill('.sheet input[name="name"]', 'Briketten');
   await page.click('.sheet .link.strong');
   await expect(page.locator('.row', { hasText: 'Briketten' })).toHaveCount(1);
+  // snel verwijderen met het kruisje, en ongedaan maken
+  await page.click('.row:has-text("Briketten") [data-act="del-trip-task"]');
+  await expect(page.locator('.row', { hasText: 'Briketten' })).toHaveCount(0);
+  await page.click('#toast button');
+  await expect(page.locator('.row', { hasText: 'Briketten' })).toHaveCount(1);
   // zonder deelsleutel: eerst naar Instellingen
   await page.click('[data-act="to-ricetta"]');
   await expect(page).toHaveURL(/instellingen/);
