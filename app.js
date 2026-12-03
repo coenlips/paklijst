@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 
 /* ---------- Hulpjes ---------- */
 
@@ -42,6 +42,7 @@ const Store = {
     if (!all.length && !ls.get('paklijst-seeded', false)) {
       all = seedRecords();
       await DB.putMany(all);
+      ls.set('paklijst-defaults', DEFAULTS.VERSION);
     }
     ls.set('paklijst-seeded', true);
     this.map = new Map(all.map(r => [r.id, r]));
@@ -51,6 +52,7 @@ const Store = {
       this.map.set(t.id, t);
       await DB.putMany([t]);
     }
+    await upgradeDefaults();
   },
   get(id) { const r = this.map.get(id); return r && !r.deleted ? r : null; },
   list(type, filter) { return [...this.map.values()].filter(r => r.type === type && !r.deleted && (!filter || filter(r))); },
@@ -89,7 +91,42 @@ function defaultContent(tplId) {
 }
 
 function seedRecords() {
-  return [...seedCategories(), stdTemplate(), ...defaultContent(STD)].map(r => ({ ...r, updatedAt: 1 }));
+  return [...seedCategories(), stdTemplate(), ...defaultContent(STD)].map(r => ({ ...r, updatedAt: DEFAULTS.VERSION }));
+}
+
+// Nieuwe inhoud van de standaardlijst (DEFAULTS.VERSION omhoog): alles wat nog precies zo is als het ooit
+// werd klaargezet (updatedAt lager dan de versie), wordt bijgewerkt of opgeruimd. Wat je zelf hebt gemaakt,
+// gewijzigd of verwijderd, heeft een echte tijd als updatedAt en blijft dus zoals het is. Op elke telefoon
+// komt hier hetzelfde uit (vaste codes en updatedAt = versie), dus samen afvinken gaat goed.
+async function upgradeDefaults() {
+  const V = DEFAULTS.VERSION;
+  if (ls.get('paklijst-defaults', 1) >= V) return;
+  const map = Store.map;
+  const std = map.get(STD);
+  const want = [...seedCategories(), ...(std && !std.deleted ? defaultContent(STD) : [])];
+  const wantIds = new Set(want.map(r => r.id));
+  const recs = [];
+  for (const r of map.values()) {
+    if ((r.type === 'item' || r.type === 'task') && !r.deleted && (r.updatedAt || 0) < V && tplOf(r) === STD && !wantIds.has(r.id)) {
+      recs.push({ id: r.id, type: r.type, deleted: true, updatedAt: V });
+    }
+  }
+  const gone = new Set(recs.map(r => r.id));
+  const norm = x => String(x).trim().toLowerCase();
+  const nameKey = r => r.type === 'item' ? 'i' + norm(r.name) : 't' + r.phase + norm(r.name);
+  const have = new Set([...map.values()].filter(r => (r.type === 'item' || r.type === 'task') && !r.deleted && !gone.has(r.id) && tplOf(r) === STD).map(nameKey));
+  for (const r of want) {
+    const cur = map.get(r.id);
+    if (cur && (cur.updatedAt || 0) >= V) continue;                 // al bijgewerkt, of door jou gewijzigd of verwijderd
+    if (!cur && r.type !== 'category' && have.has(nameKey(r))) continue;   // staat er al (zelf toegevoegd)
+    recs.push({ ...r, updatedAt: V });
+  }
+  if (recs.length) {
+    recs.forEach(r => map.set(r.id, r));
+    await DB.putMany(recs);
+    Sync.markDirty(recs.map(r => r.id));
+  }
+  ls.set('paklijst-defaults', V);
 }
 
 const categories = () => Store.list('category').sort(byOrder);

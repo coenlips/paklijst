@@ -1,7 +1,11 @@
 'use strict';
 
-// Startinhoud: een basislijst voor kamperen met de vouwwagen en de vaste vouwwagen-checklists.
-// Alles is daarna in de app aan te passen. Wordt alleen gebruikt als er nog niets is.
+// Inhoud van de standaardlijst 'Zomer met de vouwwagen': spullen en checklists.
+// Gebaseerd op onze eigen vakantielijst, aangevuld met kleding, toilettas, EHBO en papieren.
+// Alles is daarna in de app aan te passen.
+//
+// VERSION gaat omhoog als deze inhoud verandert. De app werkt dan bij wat je nog niet zelf
+// hebt gewijzigd; wat je zelf hebt aangepast of verwijderd, blijft zoals het is.
 //
 // Code per regel:  'Naam|categorie|vlaggen'
 //   vlaggen: p = per persoon (komt bij elke reiziger op de lijst)
@@ -9,80 +13,153 @@
 //            w = alleen bij warm weer (zomer)
 //            f = alleen bij fris weer (voor- en najaar)
 const DEFAULTS = (() => {
+  const VERSION = 2;
+
   const CATEGORIES = [
-    { id: 'vouwwagen', name: 'Vouwwagen & kamperen', icon: '⛺' },
+    { id: 'vouwwagen', name: 'Vouwwagen', icon: '⛺' },
+    { id: 'interieur', name: 'Interieur & voortent', icon: '🪑' },
     { id: 'keuken', name: 'Keuken & afwas', icon: '🍳' },
     { id: 'eten', name: 'Eten & drinken', icon: '🥫' },
+    { id: 'koelbox', name: 'Koelbox onderweg', icon: '🧊' },
     { id: 'slapen', name: 'Slapen', icon: '🛏️' },
     { id: 'kleding', name: 'Kleding', icon: '👕' },
     { id: 'verzorging', name: 'Toilettas & verzorging', icon: '🧴' },
     { id: 'ehbo', name: 'EHBO & medicijnen', icon: '🩹' },
-    { id: 'papieren', name: 'Papieren & geld', icon: '🛂' },
+    { id: 'papieren', name: 'Documenten', icon: '🛂' },
     { id: 'elektronica', name: 'Elektronica', icon: '🔌' },
-    { id: 'vrijetijd', name: 'Spelletjes & vrije tijd', icon: '🎲' },
+    { id: 'vrijetijd', name: 'Entertainment', icon: '🎲' },
     { id: 'strand', name: 'Strand & zwemmen', icon: '🏖️' },
     { id: 'auto', name: 'Auto & onderweg', icon: '🚗' },
   ];
 
   const ITEMS = `
-Tentdoek, stokken en haringen|vouwwagen|v
+Disselslot|vouwwagen|
+Wielklem|vouwwagen|
+Luifel|vouwwagen|
+Schort|vouwwagen|
+Kuipzeil|vouwwagen|
+Haringen|vouwwagen|
 Reserve haringen en haringtrekker|vouwwagen|v
-Rubberen hamer|vouwwagen|v
-Grondzeil / tapijt voor de voortent|vouwwagen|v
-Stormlijnen en spanners|vouwwagen|v
+Scheerlijnen|vouwwagen|
+Hamer|vouwwagen|
 Waterpas|vouwwagen|v
 Oprijblokken|vouwwagen|v
-Gasfles (vol) en drukregelaar|vouwwagen|v
-Reserve gasfles|vouwwagen|
-CEE-kabel (25 m) en verloopstekkers|vouwwagen|v
-Haspel / verdeeldoos|vouwwagen|v
-Campinglampen en lichtslinger|vouwwagen|
-Zaklampen / hoofdlampjes|vouwwagen|
-Campingtafel|vouwwagen|
-Campingstoelen|vouwwagen|
-Bijzettafeltje|vouwwagen|
-Luifel / zonnescherm|vouwwagen|w
+Grondzeil / tapijt voor de voortent|vouwwagen|
 Windscherm|vouwwagen|
-Waterjerrycan|vouwwagen|v
-Afvalwateropvang|vouwwagen|v
-Waslijn en knijpers|vouwwagen|
-Bezem, stoffer en blik|vouwwagen|v
-Emmer|vouwwagen|v
-Gereedschapskist|vouwwagen|v
-Ducttape en reparatieset tentdoek|vouwwagen|v
-Kabelbinders en touw|vouwwagen|v
+Reparatieset tentdoek|vouwwagen|v
 Muggengaas / klamboe|vouwwagen|w
-Deurmat|vouwwagen|
-Kooktoestel (tweepitter)|keuken|v
-Pannen en koekenpan|keuken|v
-Waterketel / fluitketel|keuken|v
-Borden, bekers en bestek|keuken|v
-Snijplank en messen|keuken|v
-Opscheplepels, spatel en garde|keuken|v
-Blik- en flesopener, kurkentrekker|keuken|v
-Kaasschaaf en dunschiller|keuken|v
-Vergiet|keuken|v
-Koelbox en koelelementen|keuken|
-Koelkastje vouwwagen aan|keuken|
-Afwasteil, afwasborstel en afwasmiddel|keuken|v
-Theedoeken en vaatdoekjes|keuken|
+4x stoelen|interieur|
+2x relaxstoelen|interieur|
+Tafel bamboe|interieur|
+Krukje + tafelblaadje|interieur|
+Extra tafel|interieur|
+Tafelkleedje rozen|interieur|
+Plasemmer|interieur|
+Tarp|interieur|
+Telescoopstokken|interieur|
+Oranje tentstokhaken|interieur|
+Lampsnoer cottonballs|interieur|
+Lamp Flextail|interieur|
+Pompje Flextail|interieur|
+Lamp Quechua (rood) + micro-usb-kabel|interieur|
+Zaklampen / hoofdlampjes|interieur|
+Gereedschap|interieur|
+Touw|interieur|
+Kabelbinders|interieur|v
+Ducttape|interieur|
+Blauwe waslijn|interieur|
+Wasknijpers|interieur|
+CEE-kabels|interieur|
+CEE-koppeldoos (pil)|interieur|
+Bezem|interieur|
+Bezemstok|interieur|
+Stoffer en blik|interieur|
+Spiegel|interieur|
+Waterbak|interieur|
+Muggenkaars|interieur|
+Deurmat|interieur|
+Quechua 3-poot keuken|keuken|
+Kooktoestel|keuken|
+Gasfles|keuken|
+Lucifers / aansteker|keuken|
+Pannenset|keuken|
+Koekenpan|keuken|
+Fluitketel|keuken|
+Koffiezetapparaat|keuken|
+Thermoskan|keuken|
+Servies|keuken|
+Bestek|keuken|
+Glazen / bekers|keuken|
+Koksmes|keuken|
+Snijplank groot|keuken|
+Snijplank klein|keuken|
+Kaasrasp|keuken|
+Kaasschaaf en dunschiller|keuken|
+Hakmolen|keuken|
+Vergiet|keuken|
+Slabestek|keuken|
+Pollepel|keuken|
+Gummispatel|keuken|
+Groene spatel|keuken|
+Schaar|keuken|
+Kurkentrekker|keuken|
+Blikopener|keuken|
+Flesopener|keuken|
+Pannenlappen|keuken|
+Bakjes|keuken|
+Aluminiumfolie|keuken|
+Vershoudfolie|keuken|
+Afwasbak|keuken|
+Afwasborstel|keuken|
+Afwasspons|keuken|
+Afwasmiddel|keuken|
+Vaatdoeken|keuken|
+Theedoeken|keuken|
+Handdoeken (keuken)|keuken|
 Keukenrol|keuken|
 Vuilniszakken|keuken|
-Aluminiumfolie en vershoudfolie|keuken|
-Bewaarbakjes en knijpers voor zakken|keuken|
-Aansteker / gasaansteker|keuken|v
-Koffie, thee en suiker|eten|
-Olie, zout, peper en kruiden|eten|
-Ontbijtspullen en broodbeleg|eten|
-Pasta, rijst en blikken voor de eerste dagen|eten|
-Snoep en snacks voor onderweg|eten|
+Emmer|keuken|
+Koelbox|keuken|
+Koelelementen|keuken|
+Waterzak|keuken|
+Vouwkratjes|keuken|
+Koffie|eten|
+Thee|eten|
+Suiker|eten|
+Broodbeleg|eten|
+Jam|eten|
+Stroop|eten|
+Maiswafels|eten|
+Mini crackers|eten|
+Spaghetti|eten|
+Blik tomaten|eten|
+Uien|eten|
+Knoflook|eten|
+Kappertjes|eten|
+Olijven|eten|
+Blikjes vis|eten|
+Bouillonblokjes|eten|
+Cup-a-Soup|eten|
+Knakworsten|eten|
+Olijfolie|eten|
+Balsamico|eten|
+Kruiden|eten|
+Zout- en pepermolen|eten|
+Snoep|eten|
+Koekjes|eten|
+Dextro|eten|
 Drinkflessen|eten|p
-Water en drinken voor onderweg|eten|
-Slaapzak of dekbed|slapen|p
-Kussen|slapen|p
-Hoeslaken en kussensloop|slapen|p
-Matras / luchtbed met pomp|slapen|
-Extra deken|slapen|f
+Broodjes|koelbox|
+Worstenbrood|koelbox|
+Bier|koelbox|
+Cola + Taksi|koelbox|
+Water voor onderweg|koelbox|
+Slaapzak A+C|slapen|
+Slaapzak E|slapen|
+Slaapzak M|slapen|
+3x onderlakens|slapen|
+Kussenslopen|slapen|
+Fleecedeken|slapen|
 Pyjama|slapen|p
 Knuffel|slapen|
 Oordopjes|slapen|
@@ -97,8 +174,10 @@ Warme jas|kleding|pf
 Muts en handschoenen|kleding|pf
 Pet of zonnehoed|kleding|pw
 Slippers|kleding|pw
+Sandalen|kleding|pw
 Wandelschoenen|kleding|p
-Sandalen / waterschoenen|kleding|pw
+Laarzen|kleding|
+Paraplu|kleding|
 Nette kleding voor een avondje uit|kleding|
 Wasmiddel (handwas)|kleding|
 Tandenborstel en tandpasta|verzorging|p
@@ -121,38 +200,64 @@ Middel tegen insectenbeten|ehbo|w
 Tekenpincet|ehbo|v
 Thermometer|ehbo|
 Middel tegen wagenziekte|ehbo|
-Paspoorten / ID-kaarten|papieren|p
+Paspoorten|papieren|
+Portemonnee C (creditcard + pinpas)|papieren|
+Zorgverzekeringspasjes|papieren|
+Tolbadge|papieren|
 Rijbewijs|papieren|
 Kentekenbewijs auto en vouwwagen|papieren|
 Groene kaart / verzekeringspapieren|papieren|
 Pechhulp-pas en telefoonnummer|papieren|
-Europese ziekteverzekeringspas (EHIC)|papieren|p
 ACSI-kaart / campingpas|papieren|
 Reserveringsbevestiging camping|papieren|
-Pinpas, creditcard en wat contant geld|papieren|
-Vignet / tolbadge|papieren|
-Telefoons en opladers|elektronica|
+Wat contant geld|papieren|
 Powerbank|elektronica|
+Stekkerdoos|elektronica|
+Lange oplaadkabel|elektronica|
+Korte oplaadkabel|elektronica|
+MagSafe-oplader C|elektronica|
+AirPods C|elektronica|
+AirPods A|elektronica|
 Autolader / USB-stekker voor in de auto|elektronica|
-Tablet / e-reader|elektronica|
-Koptelefoons|elektronica|p
 Bluetooth-speaker|elektronica|
 Reisstekker (wereldstekker)|elektronica|
 Batterijen|elektronica|
-Spelletjes en kaarten|vrijetijd|
-Boeken|vrijetijd|p
+Boeken|vrijetijd|
+Spelletjes|vrijetijd|
+2 stokken kaarten|vrijetijd|
+Walkietalkies|vrijetijd|
+Verrekijkers|vrijetijd|
+Gooispelletjes|vrijetijd|
+Kubb|vrijetijd|
+Bal|vrijetijd|
+Hangmat|vrijetijd|
+Karabijnhaken|vrijetijd|
+Zitzak|vrijetijd|
+Blauw rugzakje|vrijetijd|
 Kleurboeken en stiften|vrijetijd|
-Bal, frisbee en badminton|vrijetijd|
 Fietsen en fietsslot|vrijetijd|
 Fietsdrager|vrijetijd|
-Verrekijker|vrijetijd|
+Opblaasdingen zwembad|strand|
+Zwemband Ella + Midas|strand|
+Waterschoenen C+A|strand|
+Surfplankje|strand|
 Zwemkleding|strand|pw
 Strandlakens|strand|pw
 Strandtas|strand|w
 Parasol / strandtent|strand|w
-Zwembandjes, luchtbed, opblaasbeest|strand|w
 Duikbril / snorkel|strand|w
 Schepjes en emmertjes|strand|w
+Autosleutels + reserve|auto|
+Sleutels vouwwagen + reserve|auto|
+Wegenkaart|auto|
+iPad|auto|
+Oplaadkabel iPad|auto|
+Jack-splitter|auto|
+Koptelefoons E+M|auto|
+Cadeautjes E+M|auto|
+Ventilatortjes|auto|
+Zonneschermpjes ramen|auto|w
+Afvalzakje en doekjes voor in de auto|auto|
 Gevarendriehoek|auto|v
 Veiligheidshesjes|auto|v
 Brandblusser|auto|v
@@ -160,15 +265,14 @@ Extra spiegels voor de auto|auto|
 Reservewiel vouwwagen|auto|v
 Krik en wielmoersleutel|auto|
 Reservelampjes|auto|
-Kaart / navigatie en route offline|auto|
-Zonneschermpjes ramen|auto|w
-Afvalzakje en doekjes voor in de auto|auto|
 `;
 
-  // Vaste vouwwagen-checklists, per moment
+  // Vaste checklists, per moment
   const PHASES = [
     { id: 'voorbereiden', name: 'Voorbereiden', hint: 'De weken voor vertrek', icon: '📋' },
-    { id: 'inladen', name: 'Inladen', hint: 'De dag(en) voor vertrek', icon: '📦' },
+    { id: 'kopen', name: 'Nog kopen', hint: 'Boodschappen voor de vakantie', icon: '🛒' },
+    { id: 'inladen', name: 'Doen voor vertrek', hint: 'De dag(en) voor vertrek', icon: '📦' },
+    { id: 'ochtend', name: 'Vertrekochtend', hint: 'Op het laatst inpakken', icon: '🌅' },
     { id: 'vertrek', name: 'Vertrekcheck', hint: 'Vlak voor het wegrijden', icon: '🚦' },
     { id: 'opbouwen', name: 'Opbouwen', hint: 'Op de camping', icon: '⛺' },
     { id: 'afbreken', name: 'Afbreken', hint: 'Bij vertrek van de camping', icon: '🧹' },
@@ -188,11 +292,36 @@ voorbereiden|Extra spiegels passen
 voorbereiden|Maximaal trekgewicht en kogeldruk nakijken
 voorbereiden|Paspoorten nog geldig?
 voorbereiden|Route plannen (met aanhanger: tol, vignet, milieuzones)
+kopen|Olijfolie
+kopen|Cola
+kopen|Afwasmiddel
+kopen|Euroshopper
+kopen|Vaatdoeken
+kopen|Maiswafels
+kopen|Mini crackers
+kopen|Uien
+kopen|Stroop
+kopen|Spaghetti
+kopen|Blik tomaten
+kopen|Knakworsten
+kopen|Koffie
+kopen|Cup-a-Soup
+kopen|Snoep
+kopen|Koekjes
+kopen|Worstenbrood
+inladen|Koffiemachine schoonmaken
+inladen|Speelhoek opruimen
+inladen|Auto wassen
+inladen|Koelelementen invriezen
 inladen|Koelkast / koelbox 's avonds alvast aanzetten
 inladen|Zwaar onderin en boven de as, licht bovenop
 inladen|Losse spullen vastzetten
 inladen|Kogeldruk nameten (50–75 kg)
 inladen|Bandenspanning auto aanpassen voor volle belading
+ochtend|Hoofdkussens
+ochtend|Koelelementen
+ochtend|Worstenbrood
+ochtend|Eten & drinken in koelbox
 vertrek|Vouwwagen aankoppelen; hoorbaar vast op de kogel
 vertrek|Breakkabel / losbreekkabel om de kogel
 vertrek|Stekker in en verlichting gecontroleerd (knipperlichten, remlicht, achterlicht)
@@ -209,7 +338,7 @@ opbouwen|Vouwwagen waterpas zetten (oprijblokken, neuswiel)
 opbouwen|Steunpoten uitdraaien
 opbouwen|Handrem erop, wielklem / slot erop
 opbouwen|Uitklappen en tentdoek spannen
-opbouwen|Haringen en stormlijnen vastzetten
+opbouwen|Haringen en scheerlijnen vastzetten
 opbouwen|Grondzeil en voortent
 opbouwen|Stroom aansluiten (CEE-kabel helemaal afrollen)
 opbouwen|Gas aansluiten en op lekkage controleren
@@ -228,14 +357,17 @@ thuis|Koelkast schoonmaken en op een kier laten staan
 thuis|Watervoorraad leeg en open laten drogen
 thuis|Gasfles dicht, kijken of hij nog vol genoeg is
 thuis|Accu's en powerbanks opladen
-thuis|Wat stuk ging of op raakte noteren op de basislijst
+thuis|Wat stuk ging of op raakte noteren op de standaardlijst
 thuis|Wat we niet gebruikten noteren (volgende keer thuislaten?)
 `;
+
+  // Vaste codes op basis van de naam, zodat een aanpassing van deze lijst niets door elkaar haalt
+  const slug = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
   const items = ITEMS.trim().split('\n').map((line, i) => {
     const [name, category, flags = ''] = line.split('|');
     return {
-      id: 'i' + String(i + 1).padStart(3, '0'), type: 'item', name, category,
+      id: 'd-' + slug(name), type: 'item', name, category,
       perPerson: flags.includes('p'), inTrailer: flags.includes('v'),
       weather: flags.includes('w') ? 'warm' : flags.includes('f') ? 'fris' : '',
       order: i,
@@ -243,8 +375,8 @@ thuis|Wat we niet gebruikten noteren (volgende keer thuislaten?)
   });
   const tasks = TASKS.trim().split('\n').map((line, i) => {
     const [phase, name] = line.split('|');
-    return { id: 't' + String(i + 1).padStart(3, '0'), type: 'task', phase, name, order: i };
+    return { id: `dt-${phase}-${slug(name)}`, type: 'task', phase, name, order: i };
   });
 
-  return { CATEGORIES, PHASES, items, tasks };
+  return { VERSION, CATEGORIES, PHASES, items, tasks };
 })();

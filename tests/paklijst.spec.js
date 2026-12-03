@@ -31,8 +31,8 @@ test('standaardlijst staat klaar bij de eerste keer', async ({ page }) => {
   await page.click('.tabbar [data-tab="lijsten"]');
   await expect(page.locator('.tpl-card')).toHaveCount(1);
   await page.click('.tpl-card');
-  await expect(page.locator('.group')).toHaveCount(12);
-  await expect(page.locator('#view')).toContainText('Gasfles (vol) en drukregelaar');
+  await expect(page.locator('.group')).toHaveCount(14);
+  await expect(page.locator('#view')).toContainText('Quechua 3-poot keuken');
   await page.fill('#baseSearch', 'haring');
   await expect(page.locator('.row.plain')).toHaveCount(2);
   // zelf aanpassen
@@ -79,7 +79,7 @@ test('meerdere standaardlijsten: maken, combineren zonder dubbelingen', async ({
   await expect(page).toHaveURL(/#\/reis\//);
   await expect(page.locator('.row', { hasText: 'Boogieboard' })).toHaveCount(1);
   await expect(page.locator('.row', { hasText: 'Zonnebrand en aftersun' })).toHaveCount(1);
-  await expect(page.locator('.row', { hasText: 'Gasfles (vol)' })).toHaveCount(1);
+  await expect(page.locator('.row', { hasText: 'Kuipzeil' })).toHaveCount(1);
   await page.click('.segmented a:has-text("Vouwwagen")');
   await expect(page.locator('.row', { hasText: 'Zand uit de auto zuigen' })).toHaveCount(1);
 
@@ -127,6 +127,35 @@ test('gegevens van versie 1.0 (zonder lijsten) krijgen vanzelf een standaardlijs
   await page.click('[data-act="trip-menu"]');
   await page.click('.sheet [data-m="update"]');
   await expect(page.locator('.row')).not.toHaveCount(0);
+});
+
+test('nieuwe standaardlijst komt ook in een app die al in gebruik is; eigen wijzigingen blijven', async ({ page }) => {
+  await openApp(page);
+  await page.evaluate(async () => {
+    await DB.clear();
+    await DB.putMany([
+      { id: 'cat-vouwwagen', type: 'category', name: 'Vouwwagen & kamperen', icon: '⛺', order: 0, updatedAt: 1 },
+      { id: 'cat-papieren', type: 'category', name: 'Papieren & geld', icon: '🛂', order: 1, updatedAt: 1 },
+      { id: 'tpl-std', type: 'template', name: 'Zomer met de vouwwagen', icon: '⛺', order: 0, updatedAt: 1 },
+      { id: 'i003', type: 'item', templateId: 'tpl-std', name: 'Rubberen hamer', category: 'cat-vouwwagen', updatedAt: 1 },        // nooit aangeraakt
+      { id: 'i004', type: 'item', templateId: 'tpl-std', name: 'Onze grote hamer', category: 'cat-vouwwagen', updatedAt: 9e12 },  // zelf gewijzigd
+      { id: 'own1', type: 'item', templateId: 'tpl-std', name: 'Kubb', category: 'cat-vouwwagen', updatedAt: 9e12 },             // zelf toegevoegd
+      { id: 'd-hamer', type: 'item', templateId: 'tpl-std', name: 'Hamer', category: 'cat-vouwwagen', deleted: true, updatedAt: 9e12 }, // zelf verwijderd
+    ]);
+    localStorage.removeItem('paklijst-defaults');
+  });
+  await page.reload();
+  await page.evaluate(() => ready);
+  const r = await page.evaluate(() => {
+    const names = Store.list('item').map(i => i.name);
+    return {
+      rubber: names.includes('Rubberen hamer'), eigen: names.includes('Onze grote hamer'), hamer: names.includes('Hamer'),
+      kubb: names.filter(n => n === 'Kubb').length, kuipzeil: names.includes('Kuipzeil'),
+      documenten: Store.get('cat-papieren').name, koelbox: !!Store.get('cat-koelbox'),
+      ochtend: Store.list('task', t => t.phase === 'ochtend').length,
+    };
+  });
+  expect(r).toEqual({ rubber: false, eigen: true, hamer: false, kubb: 1, kuipzeil: true, documenten: 'Documenten', koelbox: true, ochtend: 4 });
 });
 
 test('reis maken met reizigers: per-persoonsspullen per reiziger, weer telt mee', async ({ page }) => {
