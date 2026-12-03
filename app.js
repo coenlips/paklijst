@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.13.0';
+const APP_VERSION = '1.13.1';
 
 /* ---------- Hulpjes ---------- */
 
@@ -43,17 +43,20 @@ const COLORS = ['#2f6f5e', '#d9733b', '#3b6fb6', '#b8478a', '#8a6d1f', '#6a4fb3'
 
 function toast(msg, action) {
   const el = $('#toast');
-  el.textContent = msg;
+  const hide = () => { el.classList.remove('show'); document.body.classList.remove('snack'); };
   el.classList.toggle('has-action', !!action);
   if (action) {
-    const b = document.createElement('button');
-    b.type = 'button'; b.textContent = action.label;
-    b.onclick = () => { el.classList.remove('show'); action.fn(); };
-    el.append(' ', b);
+    // Balk onderin: wat er gebeurde, waarover, en een knop om het terug te draaien
+    el.innerHTML = `<span class="snack-ic">${action.icon || ''}</span><span class="snack-tx"><b>${esc(msg)}</b>${action.sub ? `<small>${esc(action.sub)}</small>` : ''}</span><button type="button">${esc(action.label)}</button>`;
+    $('button', el).onclick = () => { hide(); action.fn(); };
+    document.body.classList.add('snack');
+  } else {
+    el.textContent = msg;
+    document.body.classList.remove('snack');
   }
   el.classList.add('show');
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => el.classList.remove('show'), action ? 5000 : 2600);
+  toast.t = setTimeout(hide, action ? 5000 : 2600);
 }
 
 /* ---------- Gegevens ---------- */
@@ -358,6 +361,7 @@ const ICON = {
   chevron: '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',
   edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>',
   x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/></svg>',
 };
 
 /* ----- Reizen ----- */
@@ -1238,7 +1242,7 @@ document.addEventListener('click', async e => {
     case 'del-trip-task': if (rec) {
       const keep = { ...rec };
       await Store.remove(rec);
-      toast(`${keep.name} verwijderd.`, { label: 'Ongedaan maken', fn: () => Store.save({ ...keep, deleted: false }) });
+      toast('Verwijderd', { icon: ICON.trash, sub: keep.name, label: 'Herstel', fn: () => Store.save({ ...keep, deleted: false }) });
     } break;
     case 'filter-menu': ui.filterOpen = !ui.filterOpen; render(); break;
     case 'hide-done': ui.hideDone = !ui.hideDone; ls.set('paklijst-hide-done', ui.hideDone); render(); break;
