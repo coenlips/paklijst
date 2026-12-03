@@ -392,3 +392,13 @@ body.tabs-hidden .toast.has-action { bottom: calc(24px + var(--bottom)); }
 .owners-field small { display: block; margin-top: 8px; font-weight: 400; font-size: 13px; }
 form:has(input[name="perPerson"]:checked) .who-fields .owners-field { display: none; }
 .who-fields > label.packer { display: block; font-size: 13px; font-weight: 650; color: var(--muted); margin: 14px 0 6px; }
+
+/* Alles in- of uitklappen */
+.fold-all { flex: none; height: 34px; padding: 0 11px 0 8px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--card); display: inline-flex; align-items: center; gap: 3px; font-size: 13px; font-weight: 700; color: var(--ink); }
+.fold-all svg { width: 17px; height: 17px; }
+.fb-row .fold-all { padding: 0; width: 38px; justify-content: center; }
+.fb-row .fold-all span { display: none; }
+.count-tools { display: inline-flex; align-items: center; gap: 6px; }
+.fold-row { display: flex; justify-content: flex-end; margin: -4px 0 10px; }
+.count-tools .fold-all { padding: 0; width: 38px; justify-content: center; }
+.count-tools .fold-all span { display: none; }

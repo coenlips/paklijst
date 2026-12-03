@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.15.0';
+const APP_VERSION = '1.16.0';
 
 /* ---------- Hulpjes ---------- */
 
@@ -326,6 +326,14 @@ function render() {
   const caret = focused && document.activeElement.selectionStart;
   view.innerHTML = html;
   view.dataset.view = r.name + (r.sub ? '-' + r.sub : '');
+  // knop 'alles in- of uitklappen': laat zien wat een tik doet
+  const heads = $$('.group-head[data-act="collapse"]', view);
+  const allClosed = heads.length > 0 && heads.every(h => h.getAttribute('aria-expanded') === 'false');
+  $$('[data-act="collapse-all"]', view).forEach(b => {
+    b.hidden = heads.length < 2;
+    b.innerHTML = `${allClosed ? ICON.unfold : ICON.fold}<span>${allClosed ? 'Alles open' : 'Alles dicht'}</span>`;
+    b.setAttribute('aria-label', allClosed ? 'Alles uitklappen' : 'Alles inklappen');
+  });
   if (focused && $('#' + focused, view)) { const el = $('#' + focused, view); el.focus(); try { el.setSelectionRange(caret, caret); } catch { /* */ } }
 }
 
@@ -365,6 +373,8 @@ const ICON = {
   chevron: '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',
   edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>',
   x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  fold: '<svg viewBox="0 0 24 24"><path d="M7 4l5 5 5-5M7 20l5-5 5 5"/></svg>',
+  unfold: '<svg viewBox="0 0 24 24"><path d="M7 9l5-5 5 5M7 15l5 5 5-5"/></svg>',
   trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/></svg>',
 };
 
@@ -467,6 +477,7 @@ function filterBar(all, travellers, field, count) {
       <button class="fb-more${active ? ' active' : ''}" data-act="filter-menu" aria-expanded="${!!ui.filterOpen}" aria-label="Meer filters">
         <svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg>${active ? `<b>${active}</b>` : ''}</button>
       <span class="count-pill" title="Ingepakt van totaal">${count.done}/${count.total}</span>
+      <button class="fold-all" data-act="collapse-all" aria-label="Alles inklappen"></button>
       <div class="chips fb-chips" role="group" aria-label="Wie">
         ${chip('all', 'Iedereen')}
         ${travellers.map(t => {
@@ -542,7 +553,7 @@ function viewTripTasks(trip) {
   const all = tripTasks(trip.id);
   setTimeout(() => fromRicetta(trip, { quiet: true }), 0);
   const tp = progress(all);
-  let html = `<div class="count-row"><h2>✅ Nog kopen of doen</h2><span class="count-pill">${tp.done}/${tp.total}</span></div>`;
+  let html = `<div class="count-row"><h2>✅ Nog kopen of doen</h2><span class="count-tools"><button class="fold-all" data-act="collapse-all" aria-label="Alles inklappen"></button><span class="count-pill">${tp.done}/${tp.total}</span></span></div>`;
   for (const ph of DEFAULTS.PHASES) {
     const list = all.filter(t => t.phase === ph.id).sort(byOrder);
     if (!list.length) continue;
@@ -597,7 +608,7 @@ function viewBase(tpl) {
   if (ui.assign && !Store.get(ui.assign)) ui.assign = null;
   const all = tplItems(tpl.id);
   const af = ui.assignMode === 'owner' ? 'owner' : 'packer';
-  let html = tplTabs(tpl, 'items') + `<p class="intro muted">Bij een nieuwe reis met deze lijst komt dit op de paklijst; per persoon (👤) voor elke reiziger, en alleen wat bij het weer past. Tik op iets om het te wijzigen.</p>`;
+  let html = tplTabs(tpl, 'items') + `<p class="intro muted">Bij een nieuwe reis met deze lijst komt dit op de paklijst; per persoon (👤) voor elke reiziger, en alleen wat bij het weer past. Tik op iets om het te wijzigen.</p><div class="fold-row"><button class="fold-all" data-act="collapse-all" aria-label="Alles inklappen"></button></div>`;
   if (ps.length) {
     html += `<div class="assign-bar"><div class="mode-switch" role="group" aria-label="Snel toewijzen">
         <button class="${af === 'packer' ? 'on' : ''}" data-act="assign-mode" data-v="packer">🎒 Wie pakt in</button>
@@ -624,7 +635,7 @@ function viewBase(tpl) {
 }
 
 function viewTasks(tpl) {
-  let html = tplTabs(tpl, 'tasks') + `<p class="intro muted">Vaste checklists, bijvoorbeeld voor de vouwwagen. Elke reis met deze lijst krijgt er een eigen kopie van om af te vinken. Laat een moment leeg als je het niet nodig hebt.</p>`;
+  let html = tplTabs(tpl, 'tasks') + `<p class="intro muted">Vaste checklists, bijvoorbeeld voor de vouwwagen. Elke reis met deze lijst krijgt er een eigen kopie van om af te vinken. Laat een moment leeg als je het niet nodig hebt.</p><div class="fold-row"><button class="fold-all" data-act="collapse-all" aria-label="Alles inklappen"></button></div>`;
   for (const ph of DEFAULTS.PHASES) {
     const list = tplTasks(tpl.id).filter(t => t.phase === ph.id).sort(byOrder);
     const key = tpl.id + 'tpl' + ph.id, closed = ui.collapsed.has(key);
@@ -1302,6 +1313,13 @@ document.addEventListener('click', async e => {
     case 'hide-done': ui.hideDone = !ui.hideDone; ls.set('paklijst-hide-done', ui.hideDone); render(); break;
     case 'hide-trailer': ui.hideTrailer = !ui.hideTrailer; ls.set('paklijst-hide-trailer', ui.hideTrailer); render(); break;
     case 'collapse': ui.collapsed.has(v) ? ui.collapsed.delete(v) : ui.collapsed.add(v); render(); break;
+    case 'collapse-all': {
+      const heads = $$('.group-head[data-act="collapse"]', $('#view'));
+      const close = heads.some(h => h.getAttribute('aria-expanded') !== 'false');
+      heads.forEach(h => close ? ui.collapsed.add(h.dataset.v) : ui.collapsed.delete(h.dataset.v));
+      render();
+      break;
+    }
     case 'new-trip': newTrip(); break;
     case 'trip-menu': if (trip) tripMenu(trip); break;
     case 'edit-trip-item': if (rec) editTripItem(rec); break;

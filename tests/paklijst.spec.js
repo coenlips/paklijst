@@ -580,6 +580,26 @@ test('standaardlijst: meerdere reizigers aanvinken, per reiziger een regel op de
   expect(errors).toEqual([]);
 });
 
+test('alle blokken in één keer in- en uitklappen', async ({ page }) => {
+  const errors = await openApp(page);
+  await newTrip(page);
+  const open = () => page.locator('.group-head[aria-expanded="true"]').count();
+  expect(await open()).toBeGreaterThan(3);
+  await page.click('[data-act="collapse-all"]');
+  expect(await open()).toBe(0);
+  await expect(page.locator('[data-act="collapse-all"]')).toHaveAttribute('aria-label', 'Alles uitklappen');
+  await page.click('[data-act="collapse-all"]');
+  expect(await open()).toBeGreaterThan(3);
+  // ook op Nog kopen of doen en in de standaardlijst
+  await page.click('.round-toggle');
+  await page.click('[data-act="collapse-all"]');
+  expect(await open()).toBe(0);
+  await page.goto('/#/lijst/tpl-std');
+  await page.click('[data-act="collapse-all"]');
+  expect(await open()).toBe(0);
+  expect(errors).toEqual([]);
+});
+
 test('service worker: alle bestanden bestaan', async ({ page, request }) => {
   await page.goto('/');
   const files = await page.evaluate(async () => {
