@@ -253,7 +253,6 @@ main { max-width: 720px; margin: 0 auto; padding: 14px 14px 40px; }
 
 /* Wie pakt in (standaardlijst) */
 .assign-bar { margin: 0 0 6px; }
-.assign-bar > .small { margin: 0 4px; display: block; }
 .assign-bar .chips { padding-top: 6px; }
 .assign-hint { margin: 0 4px 12px; padding: 8px 12px; border-radius: 10px; background: var(--orange-soft); font-size: 14px; }
 .row.assigned { background: var(--green-soft); }
@@ -266,3 +265,15 @@ main { max-width: 720px; margin: 0 auto; padding: 14px 14px 40px; }
 .sheet-body .qty-input input { width: 84px !important; margin-top: 0 !important; text-align: center; font-weight: 650; }
 .qty-btn { width: 44px; height: 44px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--bg); font-size: 22px; font-weight: 600; color: var(--green); }
 .qty-btn:active { background: var(--green-soft); }
+
+/* Van wie / wie pakt in */
+.mode-switch { display: inline-flex; background: var(--line); border-radius: 10px; padding: 2px; gap: 2px; margin: 0 4px 8px; }
+.mode-switch button { border: 0; background: none; border-radius: 8px; padding: 5px 11px; font-size: 13px; font-weight: 650; color: var(--muted); }
+.mode-switch button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+.assign-bar .mode-switch { margin-top: 2px; }
+.person.packer { background: none; border: 1.5px solid color-mix(in srgb, var(--pc) 45%, transparent); }
+.who-fields small { display: block; font-weight: 400; margin-top: 6px; }
+.who-fields .per-person-note { margin-top: 10px; }
+.who-fields .per-person-note { display: none; }
+form:has(input[name="perPerson"]:checked) .who-fields label.packer { display: none; }
+form:has(input[name="perPerson"]:checked) .who-fields .per-person-note { display: block; }

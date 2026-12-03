@@ -258,6 +258,53 @@ test('in de standaardlijst aangeven wie wat inpakt', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('van wie het is en wie het inpakt', async ({ page }) => {
+  const errors = await openApp(page);
+  await addPerson(page, 'Anne');
+  await addPerson(page, 'Ella');
+  // Anne pakt de spullen van Ella in
+  await page.click('[data-act="edit-person"]:has-text("Ella")');
+  const v = await page.locator('.sheet select[name="packedBy"] option', { hasText: 'Anne' }).getAttribute('value');
+  await page.selectOption('.sheet select[name="packedBy"]', v);
+  await page.click('.sheet .link.strong');
+  await expect(page.locator('.sheet-wrap')).toHaveCount(0);
+  // in de lijst: de luifel is van Ella (Anne pakt hem dan vanzelf in)
+  await page.goto('/#/lijst/tpl-std');
+  await page.click('.assign-bar [data-act="assign-mode"][data-v="owner"]');
+  await page.click('.assign-bar .chip:has-text("Ella")');
+  await page.click('.row.plain:has-text("Luifel") .check');
+  await expect(page.locator('.row.plain:has-text("Luifel") .person')).toHaveCount(2);
+
+  await newTrip(page);
+  const d = await page.evaluate(() => {
+    const trip = Store.list('trip')[0], name = id => Store.get(id)?.name || null;
+    const items = tripItems(trip.id);
+    const tb = items.filter(i => i.name.startsWith('Tandenborstel')).map(i => [name(ownerOf(i)), name(i.personId)]).sort();
+    const luifel = items.find(i => i.name === 'Luifel');
+    return { tb, luifel: [name(ownerOf(luifel)), name(luifel.personId)] };
+  });
+  expect(d).toEqual({ tb: [['Anne', 'Anne'], ['Ella', 'Anne']], luifel: ['Ella', 'Anne'] });
+  await expect(page.locator('.row:has-text("Luifel") .person.packer')).toContainText('Anne');
+  // filter: wie pakt in / van wie
+  await page.click('.chip[data-act="filter"]:has-text("Ella")');
+  await expect(page.locator('.row:has-text("Luifel")')).toHaveCount(0);
+  await page.click('[data-act="person-mode"][data-v="owner"]');
+  await expect(page.locator('.row:has-text("Luifel")')).toHaveCount(1);
+
+  // reis zonder Ella: haar spullen gaan niet mee
+  await page.goto('/#/');
+  await page.click('#addBtn');
+  await page.fill('.sheet input[name="name"]', 'Zonder Ella');
+  await page.click('.sheet label.check-chip:has-text("Ella")');
+  await page.click('.sheet .link.strong');
+  await expect(page).toHaveURL(/#\/reis\//);
+  expect(await page.evaluate(() => {
+    const trip = Store.list('trip').find(t => t.name === 'Zonder Ella');
+    return tripItems(trip.id).filter(i => i.name === 'Luifel').length;
+  })).toBe(0);
+  expect(errors).toEqual([]);
+});
+
 test('blijft in de auto: aangeven in de lijst, zichtbaar en te verbergen op de reis', async ({ page }) => {
   const errors = await openApp(page);
   await page.goto('/#/lijst/tpl-std');

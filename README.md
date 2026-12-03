@@ -16,6 +16,7 @@ je opent hem in Safari, zet hem op je beginscherm en daarna werkt hij als een ge
   met datum, aftellen, weer en wie er meegaan.
 - **Aantal** bij elk item (met − en +), in de standaardlijst en op de reis; wordt als bijv. "4× Stoelen" getoond.
 - **Wie pakt in**: per item in een standaardlijst aangeven wie het standaard inpakt (los per item of snel achter elkaar met de knoppen bovenaan); bij een nieuwe reis staat het dan bij die persoon.
+- **Van wie** los van **wie pakt in**: een item kan van Ella zijn en door Anne ingepakt worden. Bij een reiziger stel je in wie diens spullen inpakt (bijv. bij kinderen). Spullen van iemand die niet meegaat, komen niet op de reis. Op de reis filter je op wie inpakt of van wie het is.
 - **Afvinken** per reis, met voortgang per categorie en per persoon, filter op persoon, ingepakte dingen verbergen,
   en zie wie iets heeft afgevinkt. Zelf iets toevoegen kan ook meteen op de basislijst.
 - **Checklists** per moment (per standaardlijst): voorbereiden, inladen, vertrekcheck, opbouwen, afbreken en thuiskomst.

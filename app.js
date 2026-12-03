@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.6.0';
 
 /* ---------- Hulpjes ---------- */
 
@@ -176,9 +176,31 @@ function progress(list) {
 
 /* ---------- Reizen samenstellen ---------- */
 
-function newTripItem(trip, src, personId) {
+// Van wie is het, en wie pakt het in? Op een reis: ownerId = van wie, personId = wie pakt in,
+// each = komt van een per-persoonsitem. Oudere reisitems hebben geen ownerId: daar is het per-persoonsspul
+// van degene die het inpakt.
+const isEach = r => r.each ?? !!Store.map.get(r.sourceId)?.perPerson;
+const ownerOf = r => r.ownerId !== undefined ? r.ownerId : (isEach(r) ? r.personId || null : null);
+const onTrip = (pid, trip) => !!pid && !!Store.get(pid) && (trip.people || []).includes(pid);
+// Wie pakt de spullen van deze reiziger in (als die meegaat), anders de reiziger zelf
+function packerFor(pid, trip) {
+  const p = Store.get(pid);
+  return p && onTrip(p.packedBy, trip) ? p.packedBy : pid;
+}
+// Van wie en wie pakt in, voor een item van een standaardlijst op een bepaalde reis
+function assignFor(item, trip, personId) {
+  if (item.perPerson) return personId ? { owner: personId, packer: packerFor(personId, trip) } : { owner: null, packer: null };
+  const owner = onTrip(item.owner, trip) ? item.owner : null;
+  const packer = onTrip(item.packer, trip) ? item.packer : owner ? packerFor(owner, trip) : null;
+  return { owner, packer };
+}
+// Item van iemand die niet meegaat: komt niet op de reis
+const ownerAway = (item, trip) => !item.perPerson && !!Store.get(item.owner) && (trip.people || []).length > 0 && !trip.people.includes(item.owner);
+
+function newTripItem(trip, src, who = {}) {
   return {
-    id: uid(), type: 'tripItem', tripId: trip.id, sourceId: src.sourceId || src.id, personId: personId || null,
+    id: uid(), type: 'tripItem', tripId: trip.id, sourceId: src.sourceId || src.id,
+    ownerId: who.owner || null, personId: who.packer || null, each: !!who.each,
     name: src.name, category: src.category, inTrailer: !!src.inTrailer, inCar: !!src.inCar, qty: src.qty > 1 ? src.qty : null, note: src.note || '', order: src.order ?? 999, checked: false,
   };
 }
@@ -190,15 +212,17 @@ function missingFromBase(trip) {
   const key = (a, b) => `${a}|${b || ''}`;
   const norm = sameName;
   const items = tripItems(trip.id);
-  const have = new Set([...items.map(r => key(r.sourceId, r.personId)), ...items.map(r => key(norm(r.name), r.personId))]);
+  const whose = r => isEach(r) ? ownerOf(r) : '';
+  const have = new Set([...items.map(r => key(r.sourceId, whose(r))), ...items.map(r => key(norm(r.name), whose(r)))]);
   const out = [];
   for (const item of Store.list('item', i => tpls.has(tplOf(i))).sort(byOrder)) {
-    if (!weatherFits(item, trip)) continue;
-    const who = item.perPerson && trip.people.length ? trip.people : [trip.people.includes(item.packer) ? item.packer : null];
-    for (const p of who) {
-      if (have.has(key(item.id, p)) || have.has(key(norm(item.name), p))) continue;
-      have.add(key(item.id, p)); have.add(key(norm(item.name), p));
-      out.push(newTripItem(trip, item, p));
+    if (!weatherFits(item, trip) || ownerAway(item, trip)) continue;
+    const who = item.perPerson && trip.people.length ? trip.people.map(p => assignFor(item, trip, p)) : [assignFor(item, trip)];
+    for (const a of who) {
+      const k = item.perPerson ? a.owner : '';
+      if (have.has(key(item.id, k)) || have.has(key(norm(item.name), k))) continue;
+      have.add(key(item.id, k)); have.add(key(norm(item.name), k));
+      out.push(newTripItem(trip, item, { ...a, each: !!item.perPerson && !!a.owner }));
     }
   }
   const tasks = tripTasks(trip.id);
@@ -213,21 +237,26 @@ function missingFromBase(trip) {
 
 function copyFromTrip(trip, srcId) {
   const out = tripItems(srcId)
-    .filter(r => !r.personId || trip.people.includes(r.personId))
-    .map(r => newTripItem(trip, { ...r, sourceId: r.sourceId || r.id }, r.personId));
+    .filter(r => !ownerOf(r) || trip.people.includes(ownerOf(r)))
+    .map(r => {
+      const owner = ownerOf(r);
+      const packer = onTrip(r.personId, trip) ? r.personId : owner ? packerFor(owner, trip) : null;
+      return newTripItem(trip, { ...r, sourceId: r.sourceId || r.id }, { owner, packer, each: isEach(r) });
+    });
   // per-persoonsspullen voor reizigers die de vorige keer niet meegingen
   const src = Store.get(srcId);
   const newcomers = trip.people.filter(p => !(src.people || []).includes(p));
   const tpls = new Set(tripTemplates(trip));
-  for (const item of Store.list('item', i => i.perPerson && weatherFits(i, trip) && tpls.has(tplOf(i)))) {
-    newcomers.forEach(p => out.push(newTripItem(trip, item, p)));
+  for (const item of Store.list('item', i => weatherFits(i, trip) && tpls.has(tplOf(i)))) {
+    if (item.perPerson) newcomers.forEach(p => out.push(newTripItem(trip, item, { ...assignFor(item, trip, p), each: true })));
+    else if (newcomers.includes(item.owner)) out.push(newTripItem(trip, item, assignFor(item, trip)));
   }
   return out;
 }
 
 /* ---------- Routes en scherm ---------- */
 
-const ui = { assign: null, collapsed: new Set(), personFilter: 'all', hideDone: ls.get('paklijst-hide-done', false), hideTrailer: ls.get('paklijst-hide-trailer', false), search: '' };
+const ui = { assign: null, assignMode: 'packer', personMode: ls.get('paklijst-person-mode', 'packer'), collapsed: new Set(), personFilter: 'all', hideDone: ls.get('paklijst-hide-done', false), hideTrailer: ls.get('paklijst-hide-trailer', false), search: '' };
 
 function route() {
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
@@ -338,9 +367,10 @@ function viewTripItems(trip) {
   const p = progress(all);
   const travellers = (trip.people || []).map(id => Store.get(id)).filter(Boolean);
   if (ui.personFilter !== 'all' && ui.personFilter !== 'shared' && !travellers.some(t => t.id === ui.personFilter)) ui.personFilter = 'all';
+  const field = ui.personMode === 'owner' ? ownerOf : r => r.personId || null;
   let list = all;
-  if (ui.personFilter === 'shared') list = list.filter(r => !r.personId);
-  else if (ui.personFilter !== 'all') list = list.filter(r => r.personId === ui.personFilter);
+  if (ui.personFilter === 'shared') list = list.filter(r => !field(r));
+  else if (ui.personFilter !== 'all') list = list.filter(r => field(r) === ui.personFilter);
   const shown = list.filter(r => !(ui.hideDone && r.checked) && !(ui.hideTrailer && (r.inTrailer || r.inCar)));
 
   let html = `<div class="trip-info"><span>${trip.start ? `${fmtDate(trip.start)}${trip.end ? ' – ' + fmtDate(trip.end) : ''}` : 'Geen datum'} · ${WEATHER[trip.weather]?.icon || ''} ${WEATHER[trip.weather]?.name || ''}</span>${st.label ? `<span class="badge${st.soon || st.now ? ' hot' : ''}">${st.label}</span>` : ''}</div>`;
@@ -348,11 +378,14 @@ function viewTripItems(trip) {
   html += `<div class="progress-row"><div class="bar big"><i style="width:${p.pct}%"></i></div><b>${p.pct}%</b></div>`;
   if (p.total && p.done === p.total) html += `<div class="card done-card">🎉 Alles ingepakt! Nog even de <a href="#/reis/${trip.id}/vouwwagen">vertrekcheck</a> doen.</div>`;
 
+  if (travellers.length) html += `<div class="mode-switch" role="group" aria-label="Filter op">
+    <button class="${ui.personMode !== 'owner' ? 'on' : ''}" data-act="person-mode" data-v="packer">🎒 Wie pakt in</button>
+    <button class="${ui.personMode === 'owner' ? 'on' : ''}" data-act="person-mode" data-v="owner">👤 Van wie</button></div>`;
   html += `<div class="chips" role="group" aria-label="Wie">
     <button class="chip${ui.personFilter === 'all' ? ' on' : ''}" data-act="filter" data-v="all">Iedereen</button>
-    <button class="chip${ui.personFilter === 'shared' ? ' on' : ''}" data-act="filter" data-v="shared">Gedeeld</button>
+    <button class="chip${ui.personFilter === 'shared' ? ' on' : ''}" data-act="filter" data-v="shared">${ui.personMode === 'owner' ? 'Gedeeld' : 'Niemand'}</button>
     ${travellers.map(t => {
-      const tp = progress(all.filter(r => r.personId === t.id));
+      const tp = progress(all.filter(r => field(r) === t.id));
       return `<button class="chip${ui.personFilter === t.id ? ' on' : ''}" data-act="filter" data-v="${t.id}" style="--pc:${personColor(t)}">${esc(t.emoji || '🙂')} ${esc(t.name)} <small>${tp.done}/${tp.total}</small></button>`;
     }).join('')}
   </div>
@@ -383,14 +416,25 @@ function viewTripItems(trip) {
   return html;
 }
 
-const personOrder = r => (Store.get(r.personId) || { order: -1 }).order;
+const personOrder = r => (Store.get(ownerOf(r) || r.personId) || { order: -1 }).order;
+
+// Labeltjes: van wie (gekleurd), en wie het inpakt (🎒) als dat iemand anders is
+function packerChip(id) {
+  const p = Store.get(id);
+  return p ? `<span class="person small packer" style="--pc:${personColor(p)}" title="Pakt het in">🎒 ${esc(p.name)}</span>` : '';
+}
+function whoTags(owner, packer) {
+  owner = Store.get(owner) ? owner : null; packer = Store.get(packer) ? packer : null;
+  if (owner && owner === packer) return personChip(owner, true);
+  return (owner ? personChip(owner, true) : '') + (packer ? packerChip(packer) : owner ? '<span class="tag">🎒 niemand</span>' : '');
+}
 
 function itemRow(r) {
   const by = r.checked && r.checkedBy && Store.get(r.checkedBy);
   return `<li class="row${r.checked ? ' checked' : ''}" data-id="${r.id}">
     <button class="check" data-act="toggle" data-id="${r.id}" aria-pressed="${!!r.checked}" aria-label="${esc(r.name)}"><span class="box">${ICON.check}</span>
       <span class="label"><span class="name">${qtyText(r)}${esc(r.name)}</span>
-      <span class="meta">${r.personId ? personChip(r.personId, true) : ''}${stayTag(r)}${r.note ? `<span class="note">${esc(r.note)}</span>` : ''}${by ? `<span class="by">✓ ${esc(by.name)}</span>` : ''}</span></span>
+      <span class="meta">${whoTags(ownerOf(r), r.personId)}${stayTag(r)}${r.note ? `<span class="note">${esc(r.note)}</span>` : ''}${by ? `<span class="by">✓ ${esc(by.name)}</span>` : ''}</span></span>
     </button>
     <button class="icon-btn edit" data-act="edit-trip-item" data-id="${r.id}" aria-label="Wijzig ${esc(r.name)}">${ICON.edit}</button>
   </li>`;
@@ -451,12 +495,15 @@ function viewBase(tpl) {
   const ps = people();
   if (ui.assign && !Store.get(ui.assign)) ui.assign = null;
   const all = tplItems(tpl.id);
+  const af = ui.assignMode === 'owner' ? 'owner' : 'packer';
   let html = tplTabs(tpl, 'items') + `<p class="intro muted">Bij een nieuwe reis met deze lijst komt dit op de paklijst; per persoon (👤) voor elke reiziger, en alleen wat bij het weer past. Tik op iets om het te wijzigen.</p>`;
   if (ps.length) {
-    html += `<div class="assign-bar"><span class="small muted">Wie pakt in:</span>
+    html += `<div class="assign-bar"><div class="mode-switch" role="group" aria-label="Snel toewijzen">
+        <button class="${af === 'packer' ? 'on' : ''}" data-act="assign-mode" data-v="packer">🎒 Wie pakt in</button>
+        <button class="${af === 'owner' ? 'on' : ''}" data-act="assign-mode" data-v="owner">👤 Van wie</button></div>
       <div class="chips"><button class="chip${ui.assign ? '' : ' on'}" data-act="assign" data-v="">✏️ Wijzigen</button>
-      ${ps.map(p => `<button class="chip${ui.assign === p.id ? ' on' : ''}" data-act="assign" data-v="${p.id}" style="--pc:${personColor(p)}">${esc(p.emoji || '🙂')} ${esc(p.name)} <small>${all.filter(i => i.packer === p.id && !i.perPerson).length}</small></button>`).join('')}</div>
-      ${ui.assign ? `<p class="assign-hint">Tik op wat <b>${esc(Store.get(ui.assign).name)}</b> standaard inpakt. Nog een keer tikken haalt het weer weg.</p>` : ''}</div>`;
+      ${ps.map(p => `<button class="chip${ui.assign === p.id ? ' on' : ''}" data-act="assign" data-v="${p.id}" style="--pc:${personColor(p)}">${esc(p.emoji || '🙂')} ${esc(p.name)} <small>${all.filter(i => i[af] === p.id && !i.perPerson).length}</small></button>`).join('')}</div>
+      ${ui.assign ? `<p class="assign-hint">${af === 'owner' ? `Tik op wat <b>van ${esc(Store.get(ui.assign).name)}</b> is.` : `Tik op wat <b>${esc(Store.get(ui.assign).name)}</b> standaard inpakt.`} Nog een keer tikken haalt het weer weg.</p>` : ''}</div>`;
   }
   html += `<input type="search" id="baseSearch" class="search" placeholder="Zoeken in ${esc(tpl.name)}" value="${esc(ui.search)}" autocomplete="off">`;
   const cats = categories();
@@ -467,8 +514,8 @@ function viewBase(tpl) {
     const key = tpl.id + 'base' + c.id, closed = !q && ui.collapsed.has(key);
     html += `<section class="group">
       <button class="group-head" data-act="collapse" data-v="${key}" aria-expanded="${!closed}"><span class="gicon">${c.icon || '📦'}</span><span class="gname">${esc(c.name)}</span><span class="gcount">${list.length}</span><span class="chev${closed ? '' : ' open'}">${ICON.chevron}</span></button>
-      ${closed ? '' : `<ul class="rows">${list.map(i => `<li class="row plain${ui.assign && i.packer === ui.assign && !i.perPerson ? ' assigned' : ''}"><button class="check" data-act="${ui.assign ? 'assign-item' : 'edit-item'}" data-id="${i.id}"><span class="label"><span class="name">${qtyText(i)}${esc(i.name)}</span>
-        <span class="meta">${i.perPerson ? '<span class="tag">👤 per persoon</span>' : i.packer && Store.get(i.packer) ? personChip(i.packer, true) : ''}${stayTag(i)}${i.weather ? `<span class="tag">${WEATHER[i.weather].icon} ${i.weather}</span>` : ''}</span></span></button></li>`).join('')}
+      ${closed ? '' : `<ul class="rows">${list.map(i => `<li class="row plain${ui.assign && i[af] === ui.assign && !i.perPerson ? ' assigned' : ''}"><button class="check" data-act="${ui.assign ? 'assign-item' : 'edit-item'}" data-id="${i.id}"><span class="label"><span class="name">${qtyText(i)}${esc(i.name)}</span>
+        <span class="meta">${i.perPerson ? '<span class="tag">👤 per persoon</span>' : whoTags(i.owner, i.packer || (Store.get(i.owner) ? Store.get(Store.get(i.owner).packedBy) ? Store.get(i.owner).packedBy : i.owner : null))}${stayTag(i)}${i.weather ? `<span class="tag">${WEATHER[i.weather].icon} ${i.weather}</span>` : ''}</span></span></button></li>`).join('')}
         ${c.id === '_overig' ? '' : `<li class="row add"><button class="check" data-act="new-item" data-v="${c.id}"><span class="label muted">+ Toevoegen aan ${esc(c.name)}</span></button></li>`}</ul>`}
     </section>`;
   }
@@ -672,15 +719,18 @@ function editTrip(trip) {
       const newT = new Set(next.templates.filter(t => !before.includes(t)));
       const newP = next.people.filter(p => !trip.people.includes(p));
       const gone = trip.people.filter(p => !next.people.includes(p));
-      const drop = gone.length ? tripItems(trip.id).filter(r => gone.includes(r.personId)) : [];
+      const drop = gone.length ? tripItems(trip.id).filter(r => gone.includes(ownerOf(r))) : [];
       if (drop.length && !confirm(`De spullen van wie niet meer meegaat (${drop.length}) gaan van de lijst. Doorgaan?`)) return false;
       if (drop.length) await Store.remove(drop);
       Store.map.set(next.id, next);
+      // wat iemand inpakte die niet meer meegaat: naar wie de spullen van de eigenaar inpakt, of niemand
+      const repack = gone.length ? tripItems(trip.id).filter(r => gone.includes(r.personId) && !gone.includes(ownerOf(r)))
+        .map(r => ({ ...r, ownerId: ownerOf(r), personId: ownerOf(r) ? packerFor(ownerOf(r), next) : null })) : [];
       const added = missingFromBase(next).filter(r => {
         const src = Store.get(r.sourceId);
-        return (src && newT.has(tplOf(src))) || (r.type === 'tripItem' && r.personId && newP.includes(r.personId));
+        return (src && newT.has(tplOf(src))) || (r.type === 'tripItem' && r.ownerId && newP.includes(r.ownerId));
       });
-      await Store.save([next, ...added]);
+      await Store.save([next, ...repack, ...added]);
     },
   });
   s.onDanger(async () => {
@@ -718,13 +768,20 @@ function tripMenu(trip) {
   });
 }
 
+function shareWho(r) {
+  const o = Store.get(ownerOf(r)), k = Store.get(r.personId);
+  if (o && k && o.id !== k.id) return ` (van ${o.name}, ${k.name} pakt in)`;
+  if (o) return ` (${o.name})`;
+  return k ? ` (${k.name} pakt in)` : '';
+}
+
 async function shareTrip(trip, onlyMissing) {
   const items = tripItems(trip.id).filter(r => !onlyMissing || !r.checked);
   let text = `${onlyMissing ? 'Nog inpakken' : 'Paklijst'}: ${trip.name}\n`;
   for (const c of [...categories(), { id: null, name: 'Overig' }]) {
     const list = items.filter(r => c.id ? r.category === c.id : !Store.get(r.category)).sort(byOrder);
     if (!list.length) continue;
-    text += `\n${c.name.toUpperCase()}\n` + list.map(r => `${r.checked ? '✓' : '☐'} ${r.qty > 1 ? r.qty + '× ' : ''}${r.name}${r.personId && Store.get(r.personId) ? ` (${Store.get(r.personId).name})` : ''}`).join('\n') + '\n';
+    text += `\n${c.name.toUpperCase()}\n` + list.map(r => `${r.checked ? '✓' : '☐'} ${r.qty > 1 ? r.qty + '× ' : ''}${r.name}${shareWho(r)}`).join('\n') + '\n';
   }
   try {
     if (navigator.share) await navigator.share({ title: trip.name, text });
@@ -739,7 +796,13 @@ function tripItemForm(trip, r) {
   return `<label>Wat<input name="name" required value="${esc(r?.name || '')}" autocomplete="off"${r ? '' : ' autofocus'}></label>
     ${qtyField(r)}
     <label>Categorie<select name="category">${catOptions(r?.category || ls.get('paklijst-last-cat', categories()[0]?.id))}</select></label>
-    ${ps.length ? `<label>Wie pakt het in<select name="personId">${options([['', 'Niemand in het bijzonder'], ...ps.map(p => [p.id, `${p.emoji || ''} ${p.name}`])], r ? r.personId || '' : (ui.personFilter !== 'all' && ui.personFilter !== 'shared' ? ui.personFilter : ''))}</select></label>` : ''}
+    ${ps.length ? (() => {
+      const pick = ui.personFilter !== 'all' && ui.personFilter !== 'shared' ? ui.personFilter : '';
+      const owner = r ? ownerOf(r) || '' : ui.personMode === 'owner' ? pick : '';
+      const packer = r ? r.personId || '' : ui.personMode === 'owner' ? (pick ? packerFor(pick, trip) : '') : pick;
+      return `<label>Van wie<select name="ownerId" data-packer-for="${trip.id}">${options([['', 'Gedeeld / van iedereen'], ...ps.map(p => [p.id, `${p.emoji || ''} ${p.name}`])], owner)}</select></label>
+    <label>Wie pakt het in<select name="personId">${options([['', 'Niemand in het bijzonder'], ...ps.map(p => [p.id, `${p.emoji || ''} ${p.name}`])], packer)}</select></label>`;
+    })() : ''}
     <label>Opmerking<input name="note" value="${esc(r?.note || '')}" placeholder="Bijv. ligt op zolder"></label>
     ${staysField(r)}
     ${r ? '' : `<label>Ook op een standaardlijst zetten (voor volgende reizen)<select name="toTpl">${options([['', 'Nee, alleen deze reis'], ...tripTemplates(trip).map(id => [id, `${Store.get(id).icon || ''} ${Store.get(id).name}`])], tripTemplates(trip)[0] || '')}</select></label>`}`;
@@ -755,11 +818,11 @@ function addTripItem(trip) {
       const recs = [];
       let sourceId = null;
       if (fd.get('toTpl')) {
-        const base = { id: uid(), type: 'item', templateId: fd.get('toTpl'), name, category, perPerson: false, qty: readQty(fd.get('qty')), ...fromStays(fd.get('stays')), weather: '', order: 9000 + Store.list('item').length };
+        const base = { id: uid(), type: 'item', templateId: fd.get('toTpl'), name, category, perPerson: false, owner: fd.get('ownerId') || null, packer: fd.get('ownerId') && fd.get('personId') === packerFor(fd.get('ownerId'), trip) ? null : fd.get('personId') || null, qty: readQty(fd.get('qty')), ...fromStays(fd.get('stays')), weather: '', order: 9000 + Store.list('item').length };
         recs.push(base);
         sourceId = base.id;
       }
-      const it = newTripItem(trip, { name, category, qty: readQty(fd.get('qty')), ...fromStays(fd.get('stays')), note: fd.get('note').trim(), order: 9000 }, fd.get('personId'));
+      const it = newTripItem(trip, { name, category, qty: readQty(fd.get('qty')), ...fromStays(fd.get('stays')), note: fd.get('note').trim(), order: 9000 }, { owner: fd.get('ownerId'), packer: fd.get('personId') });
       if (sourceId) it.sourceId = sourceId;
       recs.push(it);
       await Store.save(recs);
@@ -772,7 +835,7 @@ function editTripItem(r) {
   const trip = Store.get(r.tripId);
   const s = sheet('Wijzigen', tripItemForm(trip, r), {
     danger: 'Van deze reis halen',
-    onSubmit: fd => Store.save({ ...r, name: fd.get('name').trim(), category: fd.get('category'), personId: fd.get('personId') || null, qty: readQty(fd.get('qty')), note: fd.get('note').trim(), ...fromStays(fd.get('stays')) }),
+    onSubmit: fd => Store.save({ ...r, name: fd.get('name').trim(), category: fd.get('category'), ownerId: fd.get('ownerId') || null, personId: fd.get('personId') || null, each: isEach(r), qty: readQty(fd.get('qty')), note: fd.get('note').trim(), ...fromStays(fd.get('stays')) }),
   });
   s.onDanger(() => Store.remove(r));
 }
@@ -784,8 +847,11 @@ function itemForm(i, cat) {
     ${qtyField(i)}
     <label>Categorie<select name="category">${catOptions(i?.category || cat)}</select></label>
     <label class="switch"><input type="checkbox" name="perPerson"${i?.perPerson ? ' checked' : ''}><span>👤 Per persoon (voor iedere reiziger apart; het aantal geldt dan per persoon)</span></label>
-    ${people().length ? `<label class="packer">Wie pakt het in<select name="packer">${options([['', 'Niemand in het bijzonder'], ...people().map(p => [p.id, `${p.emoji || ''} ${p.name}`])], i?.packer && Store.get(i.packer) ? i.packer : '')}</select>
-      <small class="muted">Bij een nieuwe reis staat het dan bij deze persoon, als die meegaat. Niet bij spullen per persoon: die pakt ieder zelf in.</small></label>` : ''}
+    ${people().length ? `<div class="who-fields">
+      <label class="packer">Van wie<select name="owner">${options([['', 'Gedeeld / van iedereen'], ...people().map(p => [p.id, `${p.emoji || ''} ${p.name}`])], Store.get(i?.owner) ? i.owner : '')}</select>
+      <small class="muted">Gaat die persoon niet mee, dan komt het niet op de reis.</small></label>
+      <label class="packer">Wie pakt het in<select name="packer">${options([['', 'Vanzelf: de eigenaar, of wie diens spullen inpakt'], ...people().map(p => [p.id, `${p.emoji || ''} ${p.name}`])], Store.get(i?.packer) ? i.packer : '')}</select></label>
+      <small class="muted per-person-note">Bij spullen per persoon is ieder item van die persoon; wie het inpakt stel je in bij de reiziger (Instellingen).</small></div>` : ''}
     ${staysField(i)}
     <label>Mee bij</label>${radios('weather', [['', 'Altijd'], ['warm', '☀️ Warm'], ['fris', '🍂 Fris']], i?.weather || '')}`;
 }
@@ -796,7 +862,7 @@ function editItem(i, cat) {
     onSubmit: fd => saveItem({
       ...(i || { id: uid(), type: 'item', templateId: route().id, order: 9000 + Store.list('item').length }),
       name: fd.get('name').trim(), category: fd.get('category'), perPerson: !!fd.get('perPerson'), ...fromStays(fd.get('stays')), weather: fd.get('weather'),
-      packer: fd.get('packer') || null, qty: readQty(fd.get('qty')),
+      owner: fd.get('owner') || null, packer: fd.get('packer') || null, qty: readQty(fd.get('qty')),
     }, i),
   });
   if (i) s.onDanger(() => Store.remove(i));
@@ -808,17 +874,18 @@ function editItem(i, cat) {
 async function saveItem(next, prev) {
   const recs = [next];
   if (prev) {
-    const before = !prev.perPerson ? prev.packer || null : null;
-    const after = next.perPerson ? null : next.packer || null;
-    const movePacker = !prev.perPerson && !next.perPerson && before !== after;
     const qBefore = prev.qty > 1 ? prev.qty : null, qAfter = next.qty > 1 ? next.qty : null;
     for (const r of Store.list('tripItem', r => r.sourceId === next.id && !r.checked)) {
       const trip = Store.get(r.tripId);
       if (!trip || tripStatus(trip).past) continue;
       const upd = { ...r };
-      if (movePacker && (r.personId || null) === before) upd.personId = after && trip.people.includes(after) ? after : null;
+      if (!prev.perPerson && !next.perPerson) {
+        const a = assignFor(prev, trip), b = assignFor(next, trip);
+        if (a.owner !== b.owner && ownerOf(r) === a.owner) upd.ownerId = b.owner;
+        if (a.packer !== b.packer && (r.personId || null) === a.packer) upd.personId = b.packer;
+      }
       if (qBefore !== qAfter && (r.qty > 1 ? r.qty : null) === qBefore) upd.qty = qAfter;
-      if (upd.personId !== r.personId || upd.qty !== r.qty) recs.push(upd);
+      if (upd.personId !== r.personId || upd.ownerId !== r.ownerId || upd.qty !== r.qty) recs.push(upd);
     }
   }
   await Store.save(recs);
@@ -873,18 +940,31 @@ function editPerson(p) {
   const s = sheet(p ? 'Reiziger' : 'Nieuwe reiziger', `<label>Naam<input name="name" required value="${esc(p?.name || '')}" autocomplete="off"></label>
     <label>Plaatje</label>${radios('emoji', EMOJI.map(e => [e, e]), p?.emoji || EMOJI[people().length % EMOJI.length])}
     <label>Kleur</label>${radios('color', COLORS.map(c => [c, `<i class="swatch" style="background:${c}"></i>`]), p ? personColor(p) : COLORS[people().length % COLORS.length])}
+    ${people().filter(x => !p || x.id !== p.id).length ? `<label>Wie pakt de spullen van deze reiziger in?<select name="packedBy">${options([['', 'Doet het zelf'], ...people().filter(x => !p || x.id !== p.id).map(x => [x.id, `${x.emoji || ''} ${x.name}`])], Store.get(p?.packedBy) ? p.packedBy : '')}</select></label>
+    <p class="muted small">Bijvoorbeeld bij kinderen. Geldt voor hun spullen per persoon en voor wat van hen is, tenzij je bij een item zelf iemand kiest.</p>` : ''}
     ${p ? '' : '<p class="muted small">Gaat automatisch mee op reizen die nog moeten komen; per-persoonsspullen komen dan op de lijst.</p>'}`, {
     danger: p ? 'Verwijderen' : null,
     onSubmit: async fd => {
-      const rec = { ...(p || { id: uid(), type: 'person', order: people().length }), name: fd.get('name').trim(), emoji: fd.get('emoji'), color: fd.get('color') };
+      const rec = { ...(p || { id: uid(), type: 'person', order: people().length }), name: fd.get('name').trim(), emoji: fd.get('emoji'), color: fd.get('color'), packedBy: fd.get('packedBy') || null };
       const recs = [rec];
+      if (p && (p.packedBy || null) !== rec.packedBy) {
+        // komende reizen: wat nog bij de vorige inpakker stond, schuift mee
+        for (const t of Store.list('trip', t => !tripStatus(t).past && (t.people || []).includes(p.id))) {
+          const was = packerFor(p.id, t);
+          Store.map.set(rec.id, rec);
+          const now = packerFor(p.id, t);
+          Store.map.set(p.id, p);
+          if (was === now) continue;
+          for (const r of tripItems(t.id)) if (!r.checked && ownerOf(r) === p.id && r.personId === was) recs.push({ ...r, ownerId: p.id, personId: now });
+        }
+      }
       if (!p) {
         // meenemen op komende reizen
         Store.map.set(rec.id, rec);
         for (const t of Store.list('trip', t => !tripStatus(t).past)) {
           const next = { ...t, people: [...(t.people || []), rec.id] };
           Store.map.set(t.id, next);
-          recs.push(next, ...missingFromBase(next).filter(r => r.type === 'tripItem' && r.personId === rec.id));
+          recs.push(next, ...missingFromBase(next).filter(r => r.type === 'tripItem' && r.ownerId === rec.id));
         }
       }
       await Store.save(recs);
@@ -892,7 +972,11 @@ function editPerson(p) {
   });
   if (p) s.onDanger(async () => {
     if (!confirm(`${p.name} verwijderen? Op reizen blijven de spullen staan als gedeeld.`)) return false;
-    const recs = Store.list('tripItem', r => r.personId === p.id).map(r => ({ ...r, personId: null }));
+    const recs = [
+      ...Store.list('tripItem', r => r.personId === p.id || ownerOf(r) === p.id).map(r => ({ ...r, ownerId: ownerOf(r) === p.id ? null : ownerOf(r), personId: r.personId === p.id ? null : r.personId, each: false })),
+      ...Store.list('item', i => i.owner === p.id || i.packer === p.id).map(i => ({ ...i, owner: i.owner === p.id ? null : i.owner, packer: i.packer === p.id ? null : i.packer })),
+      ...Store.list('person', x => x.packedBy === p.id).map(x => ({ ...x, packedBy: null })),
+    ];
     const trips = Store.list('trip', t => (t.people || []).includes(p.id)).map(t => ({ ...t, people: t.people.filter(x => x !== p.id) }));
     await Store.save([...recs, ...trips]);
     await Store.remove(p);
@@ -942,6 +1026,8 @@ document.addEventListener('click', async e => {
       break;
     }
     case 'filter': ui.personFilter = v; render(); break;
+    case 'person-mode': ui.personMode = v; ls.set('paklijst-person-mode', v); render(); break;
+    case 'assign-mode': ui.assignMode = v; render(); break;
     case 'hide-done': ui.hideDone = !ui.hideDone; ls.set('paklijst-hide-done', ui.hideDone); render(); break;
     case 'hide-trailer': ui.hideTrailer = !ui.hideTrailer; ls.set('paklijst-hide-trailer', ui.hideTrailer); render(); break;
     case 'collapse': ui.collapsed.has(v) ? ui.collapsed.delete(v) : ui.collapsed.add(v); render(); break;
@@ -955,8 +1041,9 @@ document.addEventListener('click', async e => {
     case 'assign': ui.assign = v || null; render(); break;
     case 'assign-item': {
       if (!rec || !ui.assign) return;
-      if (rec.perPerson) return toast('Dit is per persoon: iedereen pakt het zelf in.');
-      await saveItem({ ...rec, packer: rec.packer === ui.assign ? null : ui.assign }, rec);
+      if (rec.perPerson) return toast('Dit is per persoon: ieder heeft er een eigen. Wie het inpakt, stel je in bij de reiziger.');
+      const f = ui.assignMode === 'owner' ? 'owner' : 'packer';
+      await saveItem({ ...rec, [f]: rec[f] === ui.assign ? null : ui.assign }, rec);
       break;
     }
     case 'new-item': editItem(null, v); break;
@@ -983,6 +1070,10 @@ document.addEventListener('click', e => {
 });
 
 document.addEventListener('change', e => {
+  // Van wie gekozen op een reis: stel wie het inpakt alvast voor
+  const t = e.target.matches('select[name="ownerId"]') && Store.get(e.target.dataset.packerFor);
+  if (t) { const k = e.target.form.querySelector('select[name="personId"]'); if (k) k.value = e.target.value ? packerFor(e.target.value, t) : ''; }
+
   if (e.target.id === 'importFile' && e.target.files[0]) importData(e.target.files[0]);
 });
 document.addEventListener('input', e => {
