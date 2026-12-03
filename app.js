@@ -1,0 +1,795 @@
+'use strict';
+
+// Paklijst – inpakken voor de vakantie met de vouwwagen.
+// Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
+// Verhoog bij elke wijziging ook VERSION in sw.js.
+const APP_VERSION = '1.0.0';
+
+/* ---------- Hulpjes ---------- */
+
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const ls = {
+  get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* */ } },
+};
+const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0) || String(a.name).localeCompare(String(b.name), 'nl');
+const today = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+const parseDate = s => { if (!s) return null; const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const DAY = 86400000;
+const fmtDate = s => { const d = parseDate(s); return d ? d.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }) : ''; };
+const WEATHER = { warm: { icon: '☀️', name: 'Warm' }, fris: { icon: '🍂', name: 'Fris' }, beide: { icon: '🌦️', name: 'Allebei' } };
+const EMOJI = ['🧔', '👩', '👨', '👱‍♀️', '👦', '👧', '🧒', '👶', '👵', '👴', '🐶', '🐱'];
+const COLORS = ['#2f6f5e', '#d9733b', '#3b6fb6', '#b8478a', '#8a6d1f', '#6a4fb3', '#2f8f9d', '#a33d3d'];
+
+function toast(msg) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+/* ---------- Gegevens ---------- */
+
+const Store = {
+  map: new Map(),
+  async load() {
+    let all = await DB.all();
+    if (!all.length && !ls.get('paklijst-seeded', false)) {
+      all = seedRecords();
+      await DB.putMany(all);
+    }
+    ls.set('paklijst-seeded', true);
+    this.map = new Map(all.map(r => [r.id, r]));
+  },
+  get(id) { const r = this.map.get(id); return r && !r.deleted ? r : null; },
+  list(type, filter) { return [...this.map.values()].filter(r => r.type === type && !r.deleted && (!filter || filter(r))); },
+  async save(recs) {
+    recs = [].concat(recs);
+    const now = Date.now();
+    for (const r of recs) {
+      const prev = this.map.get(r.id);
+      r.updatedAt = Math.max(now, ((prev && prev.updatedAt) || 0) + 1);
+      this.map.set(r.id, r);
+    }
+    await DB.putMany(recs);
+    Sync.markDirty(recs.map(r => r.id));
+    render();
+  },
+  remove(recs) { return this.save([].concat(recs).map(r => ({ id: r.id, type: r.type, tripId: r.tripId, deleted: true }))); },
+  applyRemote(recs) { recs.forEach(r => this.map.set(r.id, r)); },
+};
+
+// Startinhoud met vaste codes en updatedAt 1: twee telefoons die allebei starten, krijgen dezelfde
+// records, en alles wat iemand daarna wijzigt, wint altijd.
+function seedRecords() {
+  return [
+    ...DEFAULTS.CATEGORIES.map((c, i) => ({ ...c, id: 'cat-' + c.id, key: c.id, type: 'category', order: i })),
+    ...DEFAULTS.items.map(i => ({ ...i, category: 'cat-' + i.category })),
+    ...DEFAULTS.tasks,
+  ].map(r => ({ ...r, updatedAt: 1 }));
+}
+
+const categories = () => Store.list('category').sort(byOrder);
+const people = () => Store.list('person').sort(byOrder);
+const personColor = p => p.color || COLORS[(p.order || 0) % COLORS.length];
+const me = () => Store.get(ls.get('paklijst-me', null));
+const tripItems = id => Store.list('tripItem', r => r.tripId === id);
+const tripTasks = id => Store.list('tripTask', r => r.tripId === id);
+const weatherFits = (item, trip) => trip.weather === 'beide' || !item.weather || item.weather === trip.weather;
+
+function tripStatus(t) {
+  const s = parseDate(t.start), e = parseDate(t.end) || s, n = today();
+  if (!s) return { label: '', past: false };
+  const d = Math.round((s - n) / DAY);
+  if (e && n > e) return { label: 'Geweest', past: true };
+  if (d > 1) return { label: `Nog ${d} dagen`, soon: d <= 14 };
+  if (d === 1) return { label: 'Morgen vertrek!', soon: true };
+  if (d === 0) return { label: 'Vandaag vertrek!', soon: true };
+  return { label: 'Onderweg', now: true };
+}
+
+function progress(list) {
+  const done = list.filter(r => r.checked).length;
+  return { done, total: list.length, pct: list.length ? Math.round(done / list.length * 100) : 0 };
+}
+
+/* ---------- Reizen samenstellen ---------- */
+
+function newTripItem(trip, src, personId) {
+  return {
+    id: uid(), type: 'tripItem', tripId: trip.id, sourceId: src.sourceId || src.id, personId: personId || null,
+    name: src.name, category: src.category, inTrailer: !!src.inTrailer, note: src.note || '', order: src.order ?? 999, checked: false,
+  };
+}
+
+// Alles van de basislijst (en vouwwagen-checklists) wat nog niet op de reis staat
+function missingFromBase(trip) {
+  const have = new Set(tripItems(trip.id).map(r => `${r.sourceId}|${r.personId || ''}`));
+  const out = [];
+  for (const item of Store.list('item')) {
+    if (!weatherFits(item, trip)) continue;
+    const who = item.perPerson && trip.people.length ? trip.people : [null];
+    for (const p of who) if (!have.has(`${item.id}|${p || ''}`)) out.push(newTripItem(trip, item, p));
+  }
+  const haveTask = new Set(tripTasks(trip.id).map(r => r.sourceId));
+  for (const t of Store.list('task')) {
+    if (!haveTask.has(t.id)) out.push({ id: uid(), type: 'tripTask', tripId: trip.id, sourceId: t.id, phase: t.phase, name: t.name, order: t.order, checked: false });
+  }
+  return out;
+}
+
+function copyFromTrip(trip, srcId) {
+  const out = tripItems(srcId)
+    .filter(r => !r.personId || trip.people.includes(r.personId))
+    .map(r => newTripItem(trip, { ...r, sourceId: r.sourceId || r.id }, r.personId));
+  // per-persoonsspullen voor reizigers die de vorige keer niet meegingen
+  const src = Store.get(srcId);
+  const newcomers = trip.people.filter(p => !(src.people || []).includes(p));
+  for (const item of Store.list('item', i => i.perPerson && weatherFits(i, trip))) {
+    newcomers.forEach(p => out.push(newTripItem(trip, item, p)));
+  }
+  return out;
+}
+
+/* ---------- Routes en scherm ---------- */
+
+const ui = { collapsed: new Set(), personFilter: 'all', hideDone: ls.get('paklijst-hide-done', false), hideTrailer: ls.get('paklijst-hide-trailer', false), search: '' };
+
+function route() {
+  const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+  return { name: parts[0] || 'reizen', id: parts[1], sub: parts[2] };
+}
+
+function render() {
+  const r = route();
+  const view = $('#view');
+  const top = { title: 'Paklijst', back: false, actions: '' };
+  let html = '';
+  if (r.name === 'reis' && Store.get(r.id)) {
+    const trip = Store.get(r.id);
+    top.title = trip.name; top.back = true;
+    top.actions = `<button class="icon-btn" data-act="trip-menu" aria-label="Meer">${ICON.more}</button>`;
+    html = r.sub === 'vouwwagen' ? viewTripTasks(trip) : viewTripItems(trip);
+  } else if (r.name === 'basislijst') {
+    top.title = 'Basislijst';
+    html = viewBase();
+  } else if (r.name === 'vouwwagen') {
+    top.title = 'Vouwwagen-checklists';
+    html = viewTasks();
+  } else if (r.name === 'instellingen') {
+    top.title = 'Instellingen';
+    html = viewSettings();
+  } else {
+    html = viewTrips();
+  }
+  $('#title').textContent = top.title;
+  $('#backBtn').hidden = !top.back;
+  $('#topActions').innerHTML = top.actions;
+  const tab = r.name === 'reis' ? 'reizen' : r.name;
+  $$('#tabbar a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
+  const fab = { reizen: 'Nieuwe reis', reis: r.sub === 'vouwwagen' ? '' : 'Iets toevoegen', basislijst: 'Nieuw item', vouwwagen: 'Nieuwe taak' }[r.name] ?? '';
+  $('#addBtn').hidden = !fab;
+  $('#addBtn').setAttribute('aria-label', fab);
+  const focused = document.activeElement && document.activeElement.id;
+  const caret = focused && document.activeElement.selectionStart;
+  view.innerHTML = html;
+  view.dataset.view = r.name + (r.sub ? '-' + r.sub : '');
+  if (focused && $('#' + focused, view)) { const el = $('#' + focused, view); el.focus(); try { el.setSelectionRange(caret, caret); } catch { /* */ } }
+}
+
+const ICON = {
+  more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>',
+  check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  chevron: '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',
+  edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>',
+};
+
+/* ----- Reizen ----- */
+
+function tripCard(t) {
+  const st = tripStatus(t);
+  const p = progress(tripItems(t.id)), q = progress(tripTasks(t.id));
+  const who = (t.people || []).map(id => Store.get(id)).filter(Boolean).map(p => p.emoji || '🙂').join('');
+  return `<a class="trip-card${st.past ? ' past' : ''}" href="#/reis/${t.id}">
+    <div class="trip-head">
+      <div><h2>${esc(t.name)}</h2>
+      <p class="muted">${t.start ? `${fmtDate(t.start)}${t.end ? ' – ' + fmtDate(t.end) : ''} · ` : ''}${WEATHER[t.weather]?.icon || ''} ${who}</p></div>
+      ${st.label ? `<span class="badge${st.soon || st.now ? ' hot' : ''}">${st.label}</span>` : ''}
+    </div>
+    <div class="bar" title="Ingepakt"><i style="width:${p.pct}%"></i></div>
+    <p class="trip-stats"><span>🎒 ${p.done}/${p.total} ingepakt</span><span>⛺ ${q.done}/${q.total} vouwwagen</span></p>
+  </a>`;
+}
+
+function viewTrips() {
+  const trips = Store.list('trip').sort((a, b) => (a.start || '9').localeCompare(b.start || '9'));
+  const now = trips.filter(t => !tripStatus(t).past), past = trips.filter(t => tripStatus(t).past).reverse();
+  let html = '';
+  if (!people().length) {
+    html += `<div class="card hint"><h3>Wie gaan er mee?</h3><p>Voeg de reizigers toe; dan komen kleding, slaapspullen en tandenborstels per persoon op de lijst en zie je wie wat heeft ingepakt.</p>
+      <a class="btn" href="#/instellingen">Reizigers toevoegen</a></div>`;
+  }
+  if (!trips.length) {
+    html += `<div class="empty"><div class="empty-art">🚗<span>⛺</span></div><h2>Nog geen reis</h2>
+      <p>Maak een reis aan en de app zet de basislijst voor je klaar, met vouwwagen-checklists voor vertrek, opbouwen en afbreken.</p>
+      <button class="btn big" data-act="new-trip">Nieuwe reis</button></div>`;
+  }
+  html += now.map(tripCard).join('');
+  if (past.length) html += `<h3 class="section-title">Eerdere reizen</h3>` + past.map(tripCard).join('');
+  return html;
+}
+
+/* ----- Eén reis: inpakken ----- */
+
+function tripTabs(trip, which) {
+  const p = progress(tripItems(trip.id)), q = progress(tripTasks(trip.id));
+  return `<div class="segmented">
+    <a href="#/reis/${trip.id}" class="${which === 'items' ? 'on' : ''}">🎒 Inpakken <small>${p.done}/${p.total}</small></a>
+    <a href="#/reis/${trip.id}/vouwwagen" class="${which === 'tasks' ? 'on' : ''}">⛺ Vouwwagen <small>${q.done}/${q.total}</small></a>
+  </div>`;
+}
+
+function personChip(id, small) {
+  const p = Store.get(id);
+  if (!p) return '';
+  return `<span class="person${small ? ' small' : ''}" style="--pc:${personColor(p)}">${esc(p.emoji || '🙂')} ${esc(p.name)}</span>`;
+}
+
+function viewTripItems(trip) {
+  const st = tripStatus(trip);
+  const all = tripItems(trip.id);
+  const p = progress(all);
+  const travellers = (trip.people || []).map(id => Store.get(id)).filter(Boolean);
+  if (ui.personFilter !== 'all' && ui.personFilter !== 'shared' && !travellers.some(t => t.id === ui.personFilter)) ui.personFilter = 'all';
+  let list = all;
+  if (ui.personFilter === 'shared') list = list.filter(r => !r.personId);
+  else if (ui.personFilter !== 'all') list = list.filter(r => r.personId === ui.personFilter);
+  const shown = list.filter(r => !(ui.hideDone && r.checked) && !(ui.hideTrailer && r.inTrailer));
+
+  let html = `<div class="trip-info"><span>${trip.start ? `${fmtDate(trip.start)}${trip.end ? ' – ' + fmtDate(trip.end) : ''}` : 'Geen datum'} · ${WEATHER[trip.weather]?.icon || ''} ${WEATHER[trip.weather]?.name || ''}</span>${st.label ? `<span class="badge${st.soon || st.now ? ' hot' : ''}">${st.label}</span>` : ''}</div>`;
+  html += tripTabs(trip, 'items');
+  html += `<div class="progress-row"><div class="bar big"><i style="width:${p.pct}%"></i></div><b>${p.pct}%</b></div>`;
+  if (p.total && p.done === p.total) html += `<div class="card done-card">🎉 Alles ingepakt! Nog even de <a href="#/reis/${trip.id}/vouwwagen">vertrekcheck</a> doen.</div>`;
+
+  html += `<div class="chips" role="group" aria-label="Wie">
+    <button class="chip${ui.personFilter === 'all' ? ' on' : ''}" data-act="filter" data-v="all">Iedereen</button>
+    <button class="chip${ui.personFilter === 'shared' ? ' on' : ''}" data-act="filter" data-v="shared">Gedeeld</button>
+    ${travellers.map(t => {
+      const tp = progress(all.filter(r => r.personId === t.id));
+      return `<button class="chip${ui.personFilter === t.id ? ' on' : ''}" data-act="filter" data-v="${t.id}" style="--pc:${personColor(t)}">${esc(t.emoji || '🙂')} ${esc(t.name)} <small>${tp.done}/${tp.total}</small></button>`;
+    }).join('')}
+  </div>
+  <div class="chips toggles">
+    <button class="chip toggle${ui.hideDone ? ' on' : ''}" data-act="hide-done">Ingepakt verbergen</button>
+    <button class="chip toggle${ui.hideTrailer ? ' on' : ''}" data-act="hide-trailer">⛺ Ligt in vouwwagen verbergen</button>
+  </div>`;
+
+  const cats = categories();
+  const known = new Set(cats.map(c => c.id));
+  const groups = [...cats, { id: '_overig', name: 'Overig', icon: '📦' }];
+  for (const c of groups) {
+    const inCat = list.filter(r => c.id === '_overig' ? !known.has(r.category) : r.category === c.id);
+    if (!inCat.length) continue;
+    const rows = shown.filter(r => inCat.includes(r)).sort((a, b) => byOrder(a, b) || personOrder(a) - personOrder(b));
+    const cp = progress(inCat);
+    const key = trip.id + c.id;
+    const closed = ui.collapsed.has(key);
+    html += `<section class="group${cp.done === cp.total ? ' complete' : ''}">
+      <button class="group-head" data-act="collapse" data-v="${esc(key)}" aria-expanded="${!closed}">
+        <span class="gicon">${c.icon || '📦'}</span><span class="gname">${esc(c.name)}</span>
+        <span class="gcount">${cp.done === cp.total ? ICON.check : `${cp.done}/${cp.total}`}</span><span class="chev${closed ? '' : ' open'}">${ICON.chevron}</span>
+      </button>
+      ${closed ? '' : rows.length ? `<ul class="rows">${rows.map(itemRow).join('')}</ul>` : `<p class="muted small pad">Alles ingepakt.</p>`}
+    </section>`;
+  }
+  if (!all.length) html += `<div class="empty"><p>Deze lijst is nog leeg. Voeg iets toe met de plusknop.</p></div>`;
+  return html;
+}
+
+const personOrder = r => (Store.get(r.personId) || { order: -1 }).order;
+
+function itemRow(r) {
+  const by = r.checked && r.checkedBy && Store.get(r.checkedBy);
+  return `<li class="row${r.checked ? ' checked' : ''}" data-id="${r.id}">
+    <button class="check" data-act="toggle" data-id="${r.id}" aria-pressed="${!!r.checked}" aria-label="${esc(r.name)}"><span class="box">${ICON.check}</span>
+      <span class="label"><span class="name">${esc(r.name)}</span>
+      <span class="meta">${r.personId ? personChip(r.personId, true) : ''}${r.inTrailer ? '<span class="tag trailer" title="Ligt normaal al in de vouwwagen">⛺ in vouwwagen</span>' : ''}${r.note ? `<span class="note">${esc(r.note)}</span>` : ''}${by ? `<span class="by">✓ ${esc(by.name)}</span>` : ''}</span></span>
+    </button>
+    <button class="icon-btn edit" data-act="edit-trip-item" data-id="${r.id}" aria-label="Wijzig ${esc(r.name)}">${ICON.edit}</button>
+  </li>`;
+}
+
+/* ----- Eén reis: vouwwagen-checklists ----- */
+
+function viewTripTasks(trip) {
+  const all = tripTasks(trip.id);
+  let html = tripTabs(trip, 'tasks');
+  for (const ph of DEFAULTS.PHASES) {
+    const list = all.filter(t => t.phase === ph.id).sort(byOrder);
+    if (!list.length) continue;
+    const p = progress(list);
+    const key = trip.id + ph.id;
+    const closed = ui.collapsed.has(key) ?? false;
+    html += `<section class="group phase${p.done === p.total ? ' complete' : ''}">
+      <button class="group-head" data-act="collapse" data-v="${key}" aria-expanded="${!closed}">
+        <span class="gicon">${ph.icon}</span><span class="gname">${ph.name}<small>${ph.hint}</small></span>
+        <span class="gcount">${p.done === p.total ? ICON.check : `${p.done}/${p.total}`}</span><span class="chev${closed ? '' : ' open'}">${ICON.chevron}</span>
+      </button>
+      ${closed ? '' : `<ul class="rows">${list.map(t => {
+        const by = t.checked && t.checkedBy && Store.get(t.checkedBy);
+        return `<li class="row${t.checked ? ' checked' : ''}"><button class="check" data-act="toggle" data-id="${t.id}" aria-pressed="${!!t.checked}"><span class="box">${ICON.check}</span>
+          <span class="label"><span class="name">${esc(t.name)}</span>${by ? `<span class="meta"><span class="by">✓ ${esc(by.name)}</span></span>` : ''}</span></button></li>`;
+      }).join('')}</ul>
+      ${p.done ? `<div class="pad"><button class="btn small ghost" data-act="reset-phase" data-v="${ph.id}">Opnieuw beginnen</button></div>` : ''}`}
+    </section>`;
+  }
+  if (!all.length) html += `<div class="empty"><p>Geen checklists. Kies ⋯ → Bijwerken vanuit basislijst.</p></div>`;
+  return html;
+}
+
+/* ----- Basislijst ----- */
+
+function viewBase() {
+  const q = ui.search.trim().toLowerCase();
+  const items = Store.list('item', i => !q || i.name.toLowerCase().includes(q)).sort(byOrder);
+  let html = `<p class="intro muted">Alles wat je normaal meeneemt. Bij een nieuwe reis komt dit op de paklijst; per persoon (👤) voor elke reiziger, en alleen wat bij het weer past.</p>
+    <input type="search" id="baseSearch" class="search" placeholder="Zoeken" value="${esc(ui.search)}" autocomplete="off">`;
+  const cats = categories();
+  const known = new Set(cats.map(c => c.id));
+  for (const c of [...cats, { id: '_overig', name: 'Overig', icon: '📦' }]) {
+    const list = items.filter(i => c.id === '_overig' ? !known.has(i.category) : i.category === c.id);
+    if (!list.length && (q || c.id === '_overig')) continue;
+    const key = 'base' + c.id, closed = !q && ui.collapsed.has(key);
+    html += `<section class="group">
+      <button class="group-head" data-act="collapse" data-v="${key}" aria-expanded="${!closed}"><span class="gicon">${c.icon || '📦'}</span><span class="gname">${esc(c.name)}</span><span class="gcount">${list.length}</span><span class="chev${closed ? '' : ' open'}">${ICON.chevron}</span></button>
+      ${closed ? '' : `<ul class="rows">${list.map(i => `<li class="row plain"><button class="check" data-act="edit-item" data-id="${i.id}"><span class="label"><span class="name">${esc(i.name)}</span>
+        <span class="meta">${i.perPerson ? '<span class="tag">👤 per persoon</span>' : ''}${i.inTrailer ? '<span class="tag trailer">⛺ in vouwwagen</span>' : ''}${i.weather ? `<span class="tag">${WEATHER[i.weather].icon} ${i.weather}</span>` : ''}</span></span></button></li>`).join('')}
+        ${c.id === '_overig' ? '' : `<li class="row add"><button class="check" data-act="new-item" data-v="${c.id}"><span class="label muted">+ Toevoegen aan ${esc(c.name)}</span></button></li>`}</ul>`}
+    </section>`;
+  }
+  html += `<div class="pad center"><button class="btn ghost" data-act="categories">Categorieën beheren</button></div>`;
+  return html;
+}
+
+/* ----- Vouwwagen-checklists (sjablonen) ----- */
+
+function viewTasks() {
+  let html = `<p class="intro muted">Vaste checklists voor de vouwwagen. Elke reis krijgt hier een eigen kopie van om af te vinken.</p>`;
+  for (const ph of DEFAULTS.PHASES) {
+    const list = Store.list('task', t => t.phase === ph.id).sort(byOrder);
+    const key = 'tpl' + ph.id, closed = ui.collapsed.has(key);
+    html += `<section class="group phase">
+      <button class="group-head" data-act="collapse" data-v="${key}" aria-expanded="${!closed}"><span class="gicon">${ph.icon}</span><span class="gname">${ph.name}<small>${ph.hint}</small></span><span class="gcount">${list.length}</span><span class="chev${closed ? '' : ' open'}">${ICON.chevron}</span></button>
+      ${closed ? '' : `<ul class="rows">${list.map(t => `<li class="row plain"><button class="check" data-act="edit-task" data-id="${t.id}"><span class="label"><span class="name">${esc(t.name)}</span></span></button></li>`).join('')}
+        <li class="row add"><button class="check" data-act="new-task" data-v="${ph.id}"><span class="label muted">+ Toevoegen</span></button></li></ul>`}
+    </section>`;
+  }
+  return html;
+}
+
+/* ----- Instellingen ----- */
+
+function viewSettings() {
+  const ps = people();
+  const mine = me();
+  const s = Sync.status();
+  let sync;
+  if (!Sync.configured()) {
+    sync = `<p class="muted">Nog niet ingesteld. Zet de server uit de map <code>server/</code> op je website en vul het adres in bij <code>config.js</code>; dan kunnen alle telefoons samen afvinken.</p>`;
+  } else if (!Sync.signedIn()) {
+    sync = `<p class="muted">Log in met het gezinswachtwoord; dan zien alle telefoons dezelfde lijst en wat er al is ingepakt.</p>
+      <form id="loginForm" class="stack"><input type="password" name="password" placeholder="Gezinswachtwoord" autocomplete="current-password" required>
+      <button class="btn">Inloggen</button></form>`;
+  } else {
+    const last = s.last ? new Date(s.last).toLocaleString('nl-NL', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : 'nog niet';
+    sync = `<p>${s.error ? `⚠️ ${esc(s.error)}` : `✅ Gekoppeld. Laatst bijgewerkt: ${last}`}${s.pending ? ` · ${s.pending} wijziging(en) wachten` : ''}</p>
+      <div class="btn-row"><button class="btn ghost" data-act="sync-now">Nu bijwerken</button><button class="btn ghost" data-act="sign-out">Uitloggen</button></div>`;
+  }
+  return `
+  <section class="card"><h3>Reizigers</h3>
+    <ul class="people">${ps.map(p => `<li><button data-act="edit-person" data-id="${p.id}">${personChip(p.id)}</button></li>`).join('')}</ul>
+    <button class="btn ghost" data-act="new-person">+ Reiziger toevoegen</button>
+  </section>
+  <section class="card"><h3>Deze telefoon is van</h3>
+    <p class="muted small">Zo zie je op de lijst wie iets heeft afgevinkt.</p>
+    <div class="chips wrap">${ps.map(p => `<button class="chip${mine && mine.id === p.id ? ' on' : ''}" data-act="set-me" data-v="${p.id}" style="--pc:${personColor(p)}">${esc(p.emoji || '🙂')} ${esc(p.name)}</button>`).join('') || '<span class="muted small">Voeg eerst reizigers toe.</span>'}</div>
+  </section>
+  <section class="card"><h3>Samen afvinken</h3>${sync}</section>
+  <section class="card"><h3>Gegevens</h3>
+    <div class="btn-row wrap"><button class="btn ghost" data-act="export">Back-up maken</button><button class="btn ghost" data-act="import">Back-up terugzetten</button><button class="btn ghost" data-act="restore-defaults">Standaardlijst aanvullen</button></div>
+    <input type="file" id="importFile" accept="application/json,.json" hidden>
+  </section>
+  <p class="muted small center">Paklijst ${APP_VERSION} · © 2026 Coen Lips</p>`;
+}
+
+/* ---------- Venster dat van onderen omhoog komt ---------- */
+
+function sheet(title, body, { onSubmit, danger, submit = 'Bewaren' } = {}) {
+  closeSheet();
+  const el = document.createElement('div');
+  el.className = 'sheet-wrap';
+  el.innerHTML = `<div class="sheet-bg" data-close></div>
+    <form class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+      <header><button type="button" class="link" data-close>Annuleer</button><h2>${esc(title)}</h2>${onSubmit ? `<button class="link strong">${submit}</button>` : '<span></span>'}</header>
+      <div class="sheet-body">${body}${danger ? `<button type="button" class="btn danger" data-danger>${danger}</button>` : ''}</div>
+    </form>`;
+  document.body.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('open'));
+  const form = $('form', el);
+  el.addEventListener('click', e => { if (e.target.closest('[data-close]')) closeSheet(); });
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    if (!onSubmit) return;
+    const ok = await onSubmit(new FormData(form), form);
+    if (ok !== false) closeSheet();
+  });
+  return { el, form, onDanger: fn => $('[data-danger]', el).addEventListener('click', async () => { if (await fn() !== false) closeSheet(); }) };
+}
+
+function closeSheet() {
+  const el = $('.sheet-wrap');
+  if (!el) return;
+  el.classList.remove('open');
+  el.classList.add('closing');
+  setTimeout(() => el.remove(), 220);
+}
+
+const options = (list, sel) => list.map(([v, t]) => `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(t)}</option>`).join('');
+const catOptions = sel => options(categories().map(c => [c.id, `${c.icon || ''} ${c.name}`]), sel);
+const radios = (name, list, sel) => `<div class="seg-input">${list.map(([v, t]) => `<label><input type="radio" name="${name}" value="${v}"${v === sel ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
+
+/* ----- Reis aanmaken en wijzigen ----- */
+
+function tripForm(trip) {
+  const ps = people();
+  const pastTrips = Store.list('trip').filter(t => !trip || t.id !== trip.id).sort((a, b) => (b.start || '').localeCompare(a.start || ''));
+  const sel = trip ? trip.people : ps.map(p => p.id);
+  return `
+    <label>Naam<input name="name" required value="${esc(trip ? trip.name : `Zomervakantie ${today().getMonth() > 8 ? today().getFullYear() + 1 : today().getFullYear()}`)}"></label>
+    <div class="two"><label>Vertrek<input type="date" name="start" value="${esc(trip?.start || '')}"></label><label>Terug<input type="date" name="end" value="${esc(trip?.end || '')}"></label></div>
+    <label>Weer</label>${radios('weather', Object.entries(WEATHER).map(([k, w]) => [k, `${w.icon} ${w.name}`]), trip?.weather || 'warm')}
+    <label>Wie gaan er mee?</label>
+    ${ps.length ? `<div class="chips wrap">${ps.map(p => `<label class="chip check-chip" style="--pc:${personColor(p)}"><input type="checkbox" name="people" value="${p.id}"${sel.includes(p.id) ? ' checked' : ''}><span>${esc(p.emoji || '🙂')} ${esc(p.name)}</span></label>`).join('')}</div>`
+      : '<p class="muted small">Nog geen reizigers; die voeg je toe bij Instellingen. Per-persoonsspullen komen dan één keer op de lijst.</p>'}
+    ${trip ? '' : `<label>Begin met</label><select name="from">${options([['base', 'De basislijst'], ...pastTrips.map(t => [t.id, `Kopie van ${t.name}`])], 'base')}</select>
+      <p class="muted small">Een kopie neemt ook mee wat je de vorige keer zelf hebt toegevoegd. De vouwwagen-checklists komen altijd van de basislijst.</p>`}`;
+}
+
+function newTrip() {
+  sheet('Nieuwe reis', tripForm(null), {
+    submit: 'Maak aan',
+    onSubmit: async fd => {
+      const trip = { id: uid(), type: 'trip', name: fd.get('name').trim(), start: fd.get('start'), end: fd.get('end'), weather: fd.get('weather'), people: fd.getAll('people'), createdAt: Date.now() };
+      const from = fd.get('from');
+      Store.map.set(trip.id, trip);   // even, zodat de hulpjes hieronder de reis vinden
+      const copy = from && from !== 'base';
+      const recs = [...(copy ? copyFromTrip(trip, from) : []), ...missingFromBase(trip).filter(r => !copy || r.type === 'tripTask')];
+      await Store.save([trip, ...recs]);
+      location.hash = `#/reis/${trip.id}`;
+    },
+  });
+}
+
+function editTrip(trip) {
+  const s = sheet('Reis wijzigen', tripForm(trip), {
+    danger: 'Reis verwijderen',
+    onSubmit: async fd => {
+      const next = { ...trip, name: fd.get('name').trim(), start: fd.get('start'), end: fd.get('end'), weather: fd.get('weather'), people: fd.getAll('people') };
+      const gone = trip.people.filter(p => !next.people.includes(p));
+      const drop = gone.length ? tripItems(trip.id).filter(r => gone.includes(r.personId)) : [];
+      if (drop.length && !confirm(`De spullen van wie niet meer meegaat (${drop.length}) gaan van de lijst. Doorgaan?`)) return false;
+      if (drop.length) await Store.remove(drop);
+      Store.map.set(next.id, next);
+      const added = missingFromBase(next).filter(r => r.type === 'tripItem' && r.personId && !trip.people.includes(r.personId));
+      await Store.save([next, ...added]);
+    },
+  });
+  s.onDanger(async () => {
+    if (!confirm(`"${trip.name}" en de hele lijst verwijderen?`)) return false;
+    await Store.remove([trip, ...tripItems(trip.id), ...tripTasks(trip.id)]);
+    location.hash = '#/';
+  });
+}
+
+function tripMenu(trip) {
+  const s = sheet(trip.name, `<div class="menu">
+    <button type="button" data-m="edit">✏️ Reis wijzigen</button>
+    <button type="button" data-m="update">🔄 Bijwerken vanuit basislijst</button>
+    <button type="button" data-m="share">📤 Lijst delen als tekst</button>
+    <button type="button" data-m="missing">📝 Wat nog mist delen</button>
+    <button type="button" data-m="uncheck">↩️ Alles weer uitvinken</button>
+  </div>`);
+  s.el.addEventListener('click', async e => {
+    const b = e.target.closest('[data-m]');
+    if (!b) return;
+    const m = b.dataset.m;
+    closeSheet();
+    if (m === 'edit') setTimeout(() => editTrip(trip), 230);
+    if (m === 'update') {
+      const add = missingFromBase(trip);
+      if (!add.length) return toast('Alles van de basislijst staat er al op.');
+      await Store.save(add);
+      toast(`${add.length} toegevoegd vanuit de basislijst.`);
+    }
+    if (m === 'share' || m === 'missing') shareTrip(trip, m === 'missing');
+    if (m === 'uncheck') {
+      if (!confirm('Alles op de paklijst en de vouwwagen-checklists weer uitvinken?')) return;
+      await Store.save([...tripItems(trip.id), ...tripTasks(trip.id)].filter(r => r.checked).map(r => ({ ...r, checked: false, checkedBy: null })));
+    }
+  });
+}
+
+async function shareTrip(trip, onlyMissing) {
+  const items = tripItems(trip.id).filter(r => !onlyMissing || !r.checked);
+  let text = `${onlyMissing ? 'Nog inpakken' : 'Paklijst'}: ${trip.name}\n`;
+  for (const c of [...categories(), { id: null, name: 'Overig' }]) {
+    const list = items.filter(r => c.id ? r.category === c.id : !Store.get(r.category)).sort(byOrder);
+    if (!list.length) continue;
+    text += `\n${c.name.toUpperCase()}\n` + list.map(r => `${r.checked ? '✓' : '☐'} ${r.name}${r.personId && Store.get(r.personId) ? ` (${Store.get(r.personId).name})` : ''}`).join('\n') + '\n';
+  }
+  try {
+    if (navigator.share) await navigator.share({ title: trip.name, text });
+    else { await navigator.clipboard.writeText(text); toast('Gekopieerd naar het klembord.'); }
+  } catch { /* geannuleerd */ }
+}
+
+/* ----- Items op een reis ----- */
+
+function tripItemForm(trip, r) {
+  const ps = (trip.people || []).map(id => Store.get(id)).filter(Boolean);
+  return `<label>Wat<input name="name" required value="${esc(r?.name || '')}" autocomplete="off"${r ? '' : ' autofocus'}></label>
+    <label>Categorie<select name="category">${catOptions(r?.category || ls.get('paklijst-last-cat', categories()[0]?.id))}</select></label>
+    ${ps.length ? `<label>Voor wie<select name="personId">${options([['', 'Gedeeld / iedereen'], ...ps.map(p => [p.id, `${p.emoji || ''} ${p.name}`])], r ? r.personId || '' : (ui.personFilter !== 'all' && ui.personFilter !== 'shared' ? ui.personFilter : ''))}</select></label>` : ''}
+    <label>Opmerking<input name="note" value="${esc(r?.note || '')}" placeholder="Bijv. 2 stuks, of: ligt op zolder"></label>
+    <label class="switch"><input type="checkbox" name="inTrailer"${r?.inTrailer ? ' checked' : ''}><span>Ligt normaal al in de vouwwagen</span></label>
+    ${r ? '' : '<label class="switch"><input type="checkbox" name="toBase" checked><span>Ook op de basislijst zetten (voor volgende reizen)</span></label>'}`;
+}
+
+function addTripItem(trip) {
+  sheet('Iets toevoegen', tripItemForm(trip, null), {
+    submit: 'Voeg toe',
+    onSubmit: async fd => {
+      const name = fd.get('name').trim();
+      const category = fd.get('category');
+      ls.set('paklijst-last-cat', category);
+      const recs = [];
+      let sourceId = null;
+      if (fd.get('toBase')) {
+        const base = { id: uid(), type: 'item', name, category, perPerson: false, inTrailer: !!fd.get('inTrailer'), weather: '', order: 9000 + Store.list('item').length };
+        recs.push(base);
+        sourceId = base.id;
+      }
+      const it = newTripItem(trip, { name, category, inTrailer: !!fd.get('inTrailer'), note: fd.get('note').trim(), order: 9000 }, fd.get('personId'));
+      if (sourceId) it.sourceId = sourceId;
+      recs.push(it);
+      await Store.save(recs);
+      toast(`${name} toegevoegd.`);
+    },
+  });
+}
+
+function editTripItem(r) {
+  const trip = Store.get(r.tripId);
+  const s = sheet('Wijzigen', tripItemForm(trip, r), {
+    danger: 'Van deze reis halen',
+    onSubmit: fd => Store.save({ ...r, name: fd.get('name').trim(), category: fd.get('category'), personId: fd.get('personId') || null, note: fd.get('note').trim(), inTrailer: !!fd.get('inTrailer') }),
+  });
+  s.onDanger(() => Store.remove(r));
+}
+
+/* ----- Basislijst ----- */
+
+function itemForm(i, cat) {
+  return `<label>Wat<input name="name" required value="${esc(i?.name || '')}" autocomplete="off"></label>
+    <label>Categorie<select name="category">${catOptions(i?.category || cat)}</select></label>
+    <label class="switch"><input type="checkbox" name="perPerson"${i?.perPerson ? ' checked' : ''}><span>👤 Per persoon (voor iedere reiziger apart)</span></label>
+    <label class="switch"><input type="checkbox" name="inTrailer"${i?.inTrailer ? ' checked' : ''}><span>⛺ Blijft in de vouwwagen (alleen nakijken)</span></label>
+    <label>Mee bij</label>${radios('weather', [['', 'Altijd'], ['warm', '☀️ Warm'], ['fris', '🍂 Fris']], i?.weather || '')}`;
+}
+
+function editItem(i, cat) {
+  const s = sheet(i ? 'Item wijzigen' : 'Nieuw item', itemForm(i, cat), {
+    danger: i ? 'Van de basislijst halen' : null,
+    onSubmit: fd => Store.save({
+      ...(i || { id: uid(), type: 'item', order: 9000 + Store.list('item').length }),
+      name: fd.get('name').trim(), category: fd.get('category'), perPerson: !!fd.get('perPerson'), inTrailer: !!fd.get('inTrailer'), weather: fd.get('weather'),
+    }),
+  });
+  if (i) s.onDanger(() => Store.remove(i));
+}
+
+function manageCategories() {
+  const cats = categories();
+  const s = sheet('Categorieën', `<p class="muted small">Pas de naam of het plaatje aan. Een categorie kan alleen weg als hij leeg is.</p>
+    ${cats.map(c => `<div class="cat-row" data-id="${c.id}"><input class="emoji-in" name="icon-${c.id}" value="${esc(c.icon || '')}" maxlength="4" aria-label="Plaatje"><input name="name-${c.id}" value="${esc(c.name)}" aria-label="Naam" required>
+      <button type="button" class="icon-btn" data-up="${c.id}" aria-label="Omhoog">↑</button><button type="button" class="icon-btn" data-del="${c.id}" aria-label="Verwijderen">✕</button></div>`).join('')}
+    <div class="cat-row"><input class="emoji-in" name="icon-new" placeholder="🧺" maxlength="4"><input name="name-new" placeholder="Nieuwe categorie"></div>`, {
+    onSubmit: async fd => {
+      const recs = cats.map(c => ({ ...c, name: fd.get('name-' + c.id).trim() || c.name, icon: fd.get('icon-' + c.id).trim() })).filter((c, i) => c.name !== cats[i].name || c.icon !== cats[i].icon);
+      const nn = (fd.get('name-new') || '').trim();
+      if (nn) recs.push({ id: 'cat-' + uid(), type: 'category', name: nn, icon: (fd.get('icon-new') || '').trim() || '📦', order: cats.length });
+      if (recs.length) await Store.save(recs);
+    },
+  });
+  s.el.addEventListener('click', async e => {
+    const up = e.target.closest('[data-up]'), del = e.target.closest('[data-del]');
+    if (up) {
+      const i = cats.findIndex(c => c.id === up.dataset.up);
+      if (i < 1) return;
+      [cats[i - 1], cats[i]] = [cats[i], cats[i - 1]];
+      await Store.save(cats.map((c, k) => ({ ...c, order: k })));
+      manageCategories();
+    }
+    if (del) {
+      const c = Store.get(del.dataset.del);
+      const n = Store.list('item', i => i.category === c.id).length;
+      if (n) return toast(`Er staan nog ${n} items in ${c.name}.`);
+      await Store.remove(c);
+      manageCategories();
+    }
+  });
+}
+
+/* ----- Vouwwagen-taken ----- */
+
+function editTask(t, phase) {
+  const s = sheet(t ? 'Taak wijzigen' : 'Nieuwe taak', `<label>Taak<input name="name" required value="${esc(t?.name || '')}" autocomplete="off"></label>
+    <label>Moment<select name="phase">${options(DEFAULTS.PHASES.map(p => [p.id, `${p.icon} ${p.name}`]), t?.phase || phase || 'vertrek')}</select></label>`, {
+    danger: t ? 'Verwijderen' : null,
+    onSubmit: fd => Store.save({ ...(t || { id: uid(), type: 'task', order: 9000 + Store.list('task').length }), name: fd.get('name').trim(), phase: fd.get('phase') }),
+  });
+  if (t) s.onDanger(() => Store.remove(t));
+}
+
+/* ----- Reizigers ----- */
+
+function editPerson(p) {
+  const s = sheet(p ? 'Reiziger' : 'Nieuwe reiziger', `<label>Naam<input name="name" required value="${esc(p?.name || '')}" autocomplete="off"></label>
+    <label>Plaatje</label>${radios('emoji', EMOJI.map(e => [e, e]), p?.emoji || EMOJI[people().length % EMOJI.length])}
+    <label>Kleur</label>${radios('color', COLORS.map(c => [c, `<i class="swatch" style="background:${c}"></i>`]), p ? personColor(p) : COLORS[people().length % COLORS.length])}
+    ${p ? '' : '<p class="muted small">Gaat automatisch mee op reizen die nog moeten komen; per-persoonsspullen komen dan op de lijst.</p>'}`, {
+    danger: p ? 'Verwijderen' : null,
+    onSubmit: async fd => {
+      const rec = { ...(p || { id: uid(), type: 'person', order: people().length }), name: fd.get('name').trim(), emoji: fd.get('emoji'), color: fd.get('color') };
+      const recs = [rec];
+      if (!p) {
+        // meenemen op komende reizen
+        Store.map.set(rec.id, rec);
+        for (const t of Store.list('trip', t => !tripStatus(t).past)) {
+          const next = { ...t, people: [...(t.people || []), rec.id] };
+          Store.map.set(t.id, next);
+          recs.push(next, ...missingFromBase(next).filter(r => r.type === 'tripItem' && r.personId === rec.id));
+        }
+      }
+      await Store.save(recs);
+    },
+  });
+  if (p) s.onDanger(async () => {
+    if (!confirm(`${p.name} verwijderen? Op reizen blijven de spullen staan als gedeeld.`)) return false;
+    const recs = Store.list('tripItem', r => r.personId === p.id).map(r => ({ ...r, personId: null }));
+    const trips = Store.list('trip', t => (t.people || []).includes(p.id)).map(t => ({ ...t, people: t.people.filter(x => x !== p.id) }));
+    await Store.save([...recs, ...trips]);
+    await Store.remove(p);
+  });
+}
+
+/* ---------- Back-up ---------- */
+
+async function exportData() {
+  const data = { app: 'paklijst', version: APP_VERSION, exported: new Date().toISOString(), records: [...Store.map.values()].filter(r => !r.deleted) };
+  const file = new File([JSON.stringify(data, null, 1)], `paklijst-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) return await navigator.share({ files: [file] });
+  } catch { return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file);
+  a.download = file.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+async function importData(file) {
+  try {
+    const data = JSON.parse(await file.text());
+    if (data.app !== 'paklijst' || !Array.isArray(data.records)) throw new Error();
+    if (!confirm(`Back-up van ${new Date(data.exported).toLocaleDateString('nl-NL')} terugzetten? Wat in de back-up staat, vervangt wat hier staat.`)) return;
+    await Store.save(data.records.filter(r => r && r.id && r.type));
+    toast('Back-up teruggezet.');
+  } catch {
+    toast('Dit is geen back-up van de paklijst.');
+  }
+}
+
+/* ---------- Tikken ---------- */
+
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-act]');
+  if (!b || b.closest('.sheet')) return;
+  const act = b.dataset.act, v = b.dataset.v, rec = b.dataset.id && Store.get(b.dataset.id);
+  const trip = route().name === 'reis' && Store.get(route().id);
+  switch (act) {
+    case 'toggle': {
+      if (!rec) return;
+      const checked = !rec.checked;
+      if (navigator.vibrate) navigator.vibrate(8);
+      await Store.save({ ...rec, checked, checkedBy: checked ? (me()?.id || null) : null, checkedAt: checked ? Date.now() : null });
+      break;
+    }
+    case 'filter': ui.personFilter = v; render(); break;
+    case 'hide-done': ui.hideDone = !ui.hideDone; ls.set('paklijst-hide-done', ui.hideDone); render(); break;
+    case 'hide-trailer': ui.hideTrailer = !ui.hideTrailer; ls.set('paklijst-hide-trailer', ui.hideTrailer); render(); break;
+    case 'collapse': ui.collapsed.has(v) ? ui.collapsed.delete(v) : ui.collapsed.add(v); render(); break;
+    case 'new-trip': newTrip(); break;
+    case 'trip-menu': if (trip) tripMenu(trip); break;
+    case 'edit-trip-item': if (rec) editTripItem(rec); break;
+    case 'reset-phase':
+      if (trip) await Store.save(tripTasks(trip.id).filter(t => t.phase === v && t.checked).map(t => ({ ...t, checked: false, checkedBy: null })));
+      break;
+    case 'edit-item': if (rec) editItem(rec); break;
+    case 'new-item': editItem(null, v); break;
+    case 'categories': manageCategories(); break;
+    case 'edit-task': if (rec) editTask(rec); break;
+    case 'new-task': editTask(null, v); break;
+    case 'new-person': editPerson(null); break;
+    case 'edit-person': if (rec) editPerson(rec); break;
+    case 'set-me': ls.set('paklijst-me', v); render(); break;
+    case 'sync-now': Sync.syncNow().then(() => toast('Bijgewerkt.'), err => toast(err.message)); break;
+    case 'sign-out': if (confirm('Uitloggen? De lijst blijft op deze telefoon staan, maar wordt niet meer gedeeld.')) { await Sync.signOut(); render(); } break;
+    case 'export': exportData(); break;
+    case 'import': $('#importFile').click(); break;
+    case 'restore-defaults': {
+      const have = new Set([...Store.map.keys()]);
+      const add = seedRecords().filter(r => !have.has(r.id) || Store.map.get(r.id).deleted).map(r => ({ ...r }));
+      if (!add.length) return toast('Alles van de standaardlijst is er al.');
+      if (!confirm(`${add.length} items van de standaardlijst terugzetten?`)) return;
+      await Store.save(add);
+      toast(`${add.length} teruggezet.`);
+      break;
+    }
+  }
+});
+
+document.addEventListener('change', e => {
+  if (e.target.id === 'importFile' && e.target.files[0]) importData(e.target.files[0]);
+});
+document.addEventListener('input', e => {
+  if (e.target.id === 'baseSearch') { ui.search = e.target.value; render(); }
+});
+document.addEventListener('submit', async e => {
+  if (e.target.id !== 'loginForm') return;
+  e.preventDefault();
+  const btn = $('button', e.target);
+  btn.disabled = true;
+  try {
+    await Sync.signIn(new FormData(e.target).get('password'), me()?.name || navigator.platform || '');
+    toast('Gekoppeld! Alle telefoons zien nu dezelfde lijst.');
+  } catch (err) {
+    toast(err.message);
+  }
+  render();
+});
+
+$('#addBtn').addEventListener('click', () => {
+  const r = route();
+  if (r.name === 'reis' && Store.get(r.id)) addTripItem(Store.get(r.id));
+  else if (r.name === 'basislijst') editItem(null, categories()[0]?.id);
+  else if (r.name === 'vouwwagen') editTask(null);
+  else newTrip();
+});
+$('#backBtn').addEventListener('click', () => { location.hash = '#/'; });
+addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
+addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+
+/* ---------- Starten ---------- */
+
+const ready = (async () => {
+  await Store.load();
+  render();
+  Sync.onChange(() => { if (route().name === 'instellingen') render(); });
+  Sync.init(recs => { Store.applyRemote(recs); render(); });
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+})();

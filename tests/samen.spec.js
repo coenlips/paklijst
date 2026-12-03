@@ -1,0 +1,97 @@
+// Samen afvinken: twee telefoons, één (nagebootste) server met dezelfde regels als server/api.php.
+const { test, expect } = require('@playwright/test');
+
+function fakeServer() {
+  const rows = new Map();   // id -> { seq, id, data, deleted, updated_at }
+  let seq = 0;
+  return async route => {
+    const url = new URL(route.request().url());
+    const action = url.searchParams.get('action');
+    const body = route.request().postDataJSON?.() || {};
+    const json = data => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
+    if (action === 'login') return body.password === 'kampeer' ? json({ token: 'a'.repeat(64) }) : route.fulfill({ status: 403, contentType: 'application/json', body: '{"error":"Verkeerd wachtwoord."}' });
+    if (action === 'put') {
+      for (const r of body.rows) {
+        const cur = rows.get(r.id);
+        if (cur && cur.updated_at > r.updated_at) continue;
+        rows.set(r.id, { seq: ++seq, id: r.id, data: r.deleted ? null : r.data, deleted: !!r.deleted, updated_at: r.updated_at });
+      }
+      return json({ ok: true });
+    }
+    if (action === 'changes') {
+      const since = +url.searchParams.get('since');
+      const list = [...rows.values()].filter(r => r.seq > since).sort((a, b) => a.seq - b.seq).slice(0, 500);
+      return json({ rows: list.map(({ seq, ...r }) => r), seq: list.length ? list.at(-1).seq : since, more: list.length === 500 });
+    }
+    return json({ ok: true });
+  };
+}
+
+async function phone(browser, server) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await ctx.route('https://sync.test/**', server);
+  await ctx.addInitScript(() => localStorage.setItem('paklijst-sync-config-override', JSON.stringify({ api: 'https://sync.test/api.php' })));
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto('/#/instellingen');
+  await page.fill('#loginForm input', 'kampeer');
+  await page.click('#loginForm button');
+  await expect(page.locator('#view')).toContainText('Gekoppeld');
+  return { page, errors, ctx };
+}
+
+test('wat de ene telefoon afvinkt, ziet de andere', async ({ browser }) => {
+  const server = fakeServer();
+  const a = await phone(browser, server);
+  const b = await phone(browser, server);
+
+  // A maakt een reis
+  await a.page.goto('/#/');
+  await a.page.click('#addBtn');
+  await a.page.click('.sheet .link.strong');
+  await expect(a.page).toHaveURL(/#\/reis\//);
+  const url = a.page.url();
+  await a.page.evaluate(() => Sync.syncNow());
+
+  // B haalt op en ziet dezelfde reis
+  await b.page.evaluate(() => Sync.syncNow());
+  await b.page.goto(url);
+  await expect(b.page.locator('.row')).not.toHaveCount(0);
+  const countA = await a.page.locator('.row').count();
+  await expect(b.page.locator('.row')).toHaveCount(countA);
+
+  // A vinkt iets af, B vinkt iets anders af: allebei blijven staan
+  await a.page.locator('.row .check').nth(0).click();
+  await b.page.locator('.row .check').nth(1).click();
+  for (const p of [a, b]) await expect(p.page.locator('.row.checked')).toHaveCount(1);
+  for (const p of [a, b, a, b]) await p.page.evaluate(() => Sync.syncNow());
+  for (const p of [a, b]) await expect(p.page.locator('.row.checked')).toHaveCount(2);
+
+  // De basislijst is niet verdubbeld (beide telefoons begonnen met dezelfde standaardlijst)
+  const counts = await Promise.all([a, b].map(p => p.page.evaluate(() => Store.list('item').length)));
+  expect(counts[0]).toBe(counts[1]);
+  expect(counts[0]).toBe(await a.page.evaluate(() => DEFAULTS.items.length));
+
+  // Verwijderen gaat ook mee
+  await a.page.locator('.row .edit').nth(2).click();
+  await a.page.click('.sheet [data-danger]');
+  await expect(a.page.locator('.row')).toHaveCount(countA - 1);
+  for (const p of [a, b]) await p.page.evaluate(() => Sync.syncNow());
+  await expect(b.page.locator('.row')).toHaveCount(countA - 1);
+
+  expect([...a.errors, ...b.errors]).toEqual([]);
+  await a.ctx.close(); await b.ctx.close();
+});
+
+test('verkeerd wachtwoord geeft een melding', async ({ browser }) => {
+  const ctx = await browser.newContext();
+  await ctx.route('https://sync.test/**', fakeServer());
+  await ctx.addInitScript(() => localStorage.setItem('paklijst-sync-config-override', JSON.stringify({ api: 'https://sync.test/api.php' })));
+  const page = await ctx.newPage();
+  await page.goto('/#/instellingen');
+  await page.fill('#loginForm input', 'fout');
+  await page.click('#loginForm button');
+  await expect(page.locator('#toast')).toContainText('Verkeerd wachtwoord');
+  await ctx.close();
+});

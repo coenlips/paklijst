@@ -1,0 +1,11 @@
+{
+  "name": "paklijst-tests",
+  "private": true,
+  "description": "Automatische tests van de paklijst-app (Playwright, nagebootste iPhone)",
+  "scripts": {
+    "test": "playwright test --trace off"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
+  }
+}
