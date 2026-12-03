@@ -13,4 +13,4 @@ const DB_PASS = 'database-wachtwoord';
 const APP_PASSWORD = 'kies-hier-een-wachtwoord';
 
 // Vanaf welke websites de app de API mag gebruiken (het adres waar de app staat, zonder / aan het eind)
-const ALLOWED_ORIGINS = ['https://coenlips.github.io'];
+const ALLOWED_ORIGINS = ['https://paklijst.coenlips.nl'];

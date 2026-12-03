@@ -29,14 +29,21 @@ Zie [`server/LEESMIJ.md`](server/LEESMIJ.md). Kort: maak een **eigen, lege MySQL
 van Ricetta; de server weigert een database waar al andere tabellen in staan), upload `server/api.php` met een ingevulde
 `config.php` naar je website, zet het adres in `config.js` en log op elke telefoon in met het gezinswachtwoord (Instellingen).
 
-## Online zetten (GitHub Pages)
+## Online zetten (GitHub Pages op paklijst.coenlips.nl)
+
+De app staat op **https://paklijst.coenlips.nl**.
 
 1. Ga op GitHub naar **Settings → Pages** en kies bij *Source*: **GitHub Actions**.
-2. Push naar `main`; de workflow in `.github/workflows/pages.yml` publiceert de app.
+2. Vul bij *Custom domain* `paklijst.coenlips.nl` in en bewaar.
+3. Maak bij je domein een DNS-record: `paklijst` **CNAME** `coenlips.github.io`.
+4. Zet, zodra GitHub het certificaat heeft gemaakt, **Enforce HTTPS** aan.
+5. Elke push naar `main` publiceert de app opnieuw (`.github/workflows/pages.yml`).
+
+Het bestand `CNAME` bevat het adres, zodat het niet kwijtraakt.
 
 ## Op je iPhone installeren
 
-Open de link in **Safari**, tik op de deelknop en kies **Zet op beginscherm**.
+Open https://paklijst.coenlips.nl in **Safari**, tik op de deelknop en kies **Zet op beginscherm**.
 
 ## Lokaal draaien
 
