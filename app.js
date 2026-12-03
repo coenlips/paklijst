@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0';
 
 /* ---------- Hulpjes ---------- */
 
@@ -19,6 +19,13 @@ const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0) || String(a.name).loca
 const today = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
 const parseDate = s => { if (!s) return null; const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const DAY = 86400000;
+// Blijft standaard in de vouwwagen of de auto: dan hoef je het alleen na te kijken
+const stays = r => r?.inTrailer ? 'trailer' : r?.inCar ? 'car' : '';
+const fromStays = v => ({ inTrailer: v === 'trailer', inCar: v === 'car' });
+const stayTag = r => r.inTrailer ? '<span class="tag trailer" title="Blijft normaal in de vouwwagen">⛺ in vouwwagen</span>'
+  : r.inCar ? '<span class="tag trailer" title="Blijft normaal in de auto">🚗 in auto</span>' : '';
+const staysField = r => `<label>Blijft standaard in</label>${radios('stays', [['', 'Nergens'], ['trailer', '⛺ Vouwwagen'], ['car', '🚗 Auto']], stays(r))}
+    <p class="muted small">Dan hoef je het alleen na te kijken, niet in te pakken.</p>`;
 const plural = (n, one, more) => `${n} ${n === 1 ? one : more}`;
 const fmtDate = s => { const d = parseDate(s); return d ? d.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }) : ''; };
 const WEATHER = { warm: { icon: '☀️', name: 'Warm' }, fris: { icon: '🍂', name: 'Fris' }, beide: { icon: '🌦️', name: 'Allebei' } };
@@ -163,7 +170,7 @@ function progress(list) {
 function newTripItem(trip, src, personId) {
   return {
     id: uid(), type: 'tripItem', tripId: trip.id, sourceId: src.sourceId || src.id, personId: personId || null,
-    name: src.name, category: src.category, inTrailer: !!src.inTrailer, note: src.note || '', order: src.order ?? 999, checked: false,
+    name: src.name, category: src.category, inTrailer: !!src.inTrailer, inCar: !!src.inCar, note: src.note || '', order: src.order ?? 999, checked: false,
   };
 }
 
@@ -325,7 +332,7 @@ function viewTripItems(trip) {
   let list = all;
   if (ui.personFilter === 'shared') list = list.filter(r => !r.personId);
   else if (ui.personFilter !== 'all') list = list.filter(r => r.personId === ui.personFilter);
-  const shown = list.filter(r => !(ui.hideDone && r.checked) && !(ui.hideTrailer && r.inTrailer));
+  const shown = list.filter(r => !(ui.hideDone && r.checked) && !(ui.hideTrailer && (r.inTrailer || r.inCar)));
 
   let html = `<div class="trip-info"><span>${trip.start ? `${fmtDate(trip.start)}${trip.end ? ' – ' + fmtDate(trip.end) : ''}` : 'Geen datum'} · ${WEATHER[trip.weather]?.icon || ''} ${WEATHER[trip.weather]?.name || ''}</span>${st.label ? `<span class="badge${st.soon || st.now ? ' hot' : ''}">${st.label}</span>` : ''}</div>`;
   html += tripTabs(trip, 'items');
@@ -342,7 +349,7 @@ function viewTripItems(trip) {
   </div>
   <div class="chips toggles">
     <button class="chip toggle${ui.hideDone ? ' on' : ''}" data-act="hide-done">Ingepakt verbergen</button>
-    <button class="chip toggle${ui.hideTrailer ? ' on' : ''}" data-act="hide-trailer">⛺ Ligt in vouwwagen verbergen</button>
+    <button class="chip toggle${ui.hideTrailer ? ' on' : ''}" data-act="hide-trailer">⛺🚗 Ligt al in vouwwagen of auto verbergen</button>
   </div>`;
 
   const cats = categories();
@@ -374,7 +381,7 @@ function itemRow(r) {
   return `<li class="row${r.checked ? ' checked' : ''}" data-id="${r.id}">
     <button class="check" data-act="toggle" data-id="${r.id}" aria-pressed="${!!r.checked}" aria-label="${esc(r.name)}"><span class="box">${ICON.check}</span>
       <span class="label"><span class="name">${esc(r.name)}</span>
-      <span class="meta">${r.personId ? personChip(r.personId, true) : ''}${r.inTrailer ? '<span class="tag trailer" title="Ligt normaal al in de vouwwagen">⛺ in vouwwagen</span>' : ''}${r.note ? `<span class="note">${esc(r.note)}</span>` : ''}${by ? `<span class="by">✓ ${esc(by.name)}</span>` : ''}</span></span>
+      <span class="meta">${r.personId ? personChip(r.personId, true) : ''}${stayTag(r)}${r.note ? `<span class="note">${esc(r.note)}</span>` : ''}${by ? `<span class="by">✓ ${esc(by.name)}</span>` : ''}</span></span>
     </button>
     <button class="icon-btn edit" data-act="edit-trip-item" data-id="${r.id}" aria-label="Wijzig ${esc(r.name)}">${ICON.edit}</button>
   </li>`;
@@ -452,7 +459,7 @@ function viewBase(tpl) {
     html += `<section class="group">
       <button class="group-head" data-act="collapse" data-v="${key}" aria-expanded="${!closed}"><span class="gicon">${c.icon || '📦'}</span><span class="gname">${esc(c.name)}</span><span class="gcount">${list.length}</span><span class="chev${closed ? '' : ' open'}">${ICON.chevron}</span></button>
       ${closed ? '' : `<ul class="rows">${list.map(i => `<li class="row plain${ui.assign && i.packer === ui.assign && !i.perPerson ? ' assigned' : ''}"><button class="check" data-act="${ui.assign ? 'assign-item' : 'edit-item'}" data-id="${i.id}"><span class="label"><span class="name">${esc(i.name)}</span>
-        <span class="meta">${i.perPerson ? '<span class="tag">👤 per persoon</span>' : i.packer && Store.get(i.packer) ? personChip(i.packer, true) : ''}${i.inTrailer ? '<span class="tag trailer">⛺ in vouwwagen</span>' : ''}${i.weather ? `<span class="tag">${WEATHER[i.weather].icon} ${i.weather}</span>` : ''}</span></span></button></li>`).join('')}
+        <span class="meta">${i.perPerson ? '<span class="tag">👤 per persoon</span>' : i.packer && Store.get(i.packer) ? personChip(i.packer, true) : ''}${stayTag(i)}${i.weather ? `<span class="tag">${WEATHER[i.weather].icon} ${i.weather}</span>` : ''}</span></span></button></li>`).join('')}
         ${c.id === '_overig' ? '' : `<li class="row add"><button class="check" data-act="new-item" data-v="${c.id}"><span class="label muted">+ Toevoegen aan ${esc(c.name)}</span></button></li>`}</ul>`}
     </section>`;
   }
@@ -724,7 +731,7 @@ function tripItemForm(trip, r) {
     <label>Categorie<select name="category">${catOptions(r?.category || ls.get('paklijst-last-cat', categories()[0]?.id))}</select></label>
     ${ps.length ? `<label>Wie pakt het in<select name="personId">${options([['', 'Niemand in het bijzonder'], ...ps.map(p => [p.id, `${p.emoji || ''} ${p.name}`])], r ? r.personId || '' : (ui.personFilter !== 'all' && ui.personFilter !== 'shared' ? ui.personFilter : ''))}</select></label>` : ''}
     <label>Opmerking<input name="note" value="${esc(r?.note || '')}" placeholder="Bijv. 2 stuks, of: ligt op zolder"></label>
-    <label class="switch"><input type="checkbox" name="inTrailer"${r?.inTrailer ? ' checked' : ''}><span>Ligt normaal al in de vouwwagen</span></label>
+    ${staysField(r)}
     ${r ? '' : `<label>Ook op een standaardlijst zetten (voor volgende reizen)<select name="toTpl">${options([['', 'Nee, alleen deze reis'], ...tripTemplates(trip).map(id => [id, `${Store.get(id).icon || ''} ${Store.get(id).name}`])], tripTemplates(trip)[0] || '')}</select></label>`}`;
 }
 
@@ -738,11 +745,11 @@ function addTripItem(trip) {
       const recs = [];
       let sourceId = null;
       if (fd.get('toTpl')) {
-        const base = { id: uid(), type: 'item', templateId: fd.get('toTpl'), name, category, perPerson: false, inTrailer: !!fd.get('inTrailer'), weather: '', order: 9000 + Store.list('item').length };
+        const base = { id: uid(), type: 'item', templateId: fd.get('toTpl'), name, category, perPerson: false, ...fromStays(fd.get('stays')), weather: '', order: 9000 + Store.list('item').length };
         recs.push(base);
         sourceId = base.id;
       }
-      const it = newTripItem(trip, { name, category, inTrailer: !!fd.get('inTrailer'), note: fd.get('note').trim(), order: 9000 }, fd.get('personId'));
+      const it = newTripItem(trip, { name, category, ...fromStays(fd.get('stays')), note: fd.get('note').trim(), order: 9000 }, fd.get('personId'));
       if (sourceId) it.sourceId = sourceId;
       recs.push(it);
       await Store.save(recs);
@@ -755,7 +762,7 @@ function editTripItem(r) {
   const trip = Store.get(r.tripId);
   const s = sheet('Wijzigen', tripItemForm(trip, r), {
     danger: 'Van deze reis halen',
-    onSubmit: fd => Store.save({ ...r, name: fd.get('name').trim(), category: fd.get('category'), personId: fd.get('personId') || null, note: fd.get('note').trim(), inTrailer: !!fd.get('inTrailer') }),
+    onSubmit: fd => Store.save({ ...r, name: fd.get('name').trim(), category: fd.get('category'), personId: fd.get('personId') || null, note: fd.get('note').trim(), ...fromStays(fd.get('stays')) }),
   });
   s.onDanger(() => Store.remove(r));
 }
@@ -768,7 +775,7 @@ function itemForm(i, cat) {
     <label class="switch"><input type="checkbox" name="perPerson"${i?.perPerson ? ' checked' : ''}><span>👤 Per persoon (voor iedere reiziger apart)</span></label>
     ${people().length ? `<label class="packer">Wie pakt het in<select name="packer">${options([['', 'Niemand in het bijzonder'], ...people().map(p => [p.id, `${p.emoji || ''} ${p.name}`])], i?.packer && Store.get(i.packer) ? i.packer : '')}</select>
       <small class="muted">Bij een nieuwe reis staat het dan bij deze persoon, als die meegaat. Niet bij spullen per persoon: die pakt ieder zelf in.</small></label>` : ''}
-    <label class="switch"><input type="checkbox" name="inTrailer"${i?.inTrailer ? ' checked' : ''}><span>⛺ Blijft in de vouwwagen (alleen nakijken)</span></label>
+    ${staysField(i)}
     <label>Mee bij</label>${radios('weather', [['', 'Altijd'], ['warm', '☀️ Warm'], ['fris', '🍂 Fris']], i?.weather || '')}`;
 }
 
@@ -777,7 +784,7 @@ function editItem(i, cat) {
     danger: i ? 'Van deze lijst halen' : null,
     onSubmit: fd => saveItem({
       ...(i || { id: uid(), type: 'item', templateId: route().id, order: 9000 + Store.list('item').length }),
-      name: fd.get('name').trim(), category: fd.get('category'), perPerson: !!fd.get('perPerson'), inTrailer: !!fd.get('inTrailer'), weather: fd.get('weather'),
+      name: fd.get('name').trim(), category: fd.get('category'), perPerson: !!fd.get('perPerson'), ...fromStays(fd.get('stays')), weather: fd.get('weather'),
       packer: fd.get('packer') || null,
     }, i),
   });

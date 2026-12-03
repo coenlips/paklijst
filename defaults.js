@@ -10,10 +10,11 @@
 // Code per regel:  'Naam|categorie|vlaggen'
 //   vlaggen: p = per persoon (komt bij elke reiziger op de lijst)
 //            v = blijft in de vouwwagen (alleen nakijken of het er nog is)
+//            a = blijft in de auto (alleen nakijken)
 //            w = alleen bij warm weer (zomer)
 //            f = alleen bij fris weer (voor- en najaar)
 const DEFAULTS = (() => {
-  const VERSION = 2;
+  const VERSION = 3;
 
   const CATEGORIES = [
     { id: 'vouwwagen', name: 'Vouwwagen', icon: '⛺' },
@@ -258,13 +259,13 @@ Cadeautjes E+M|auto|
 Ventilatortjes|auto|
 Zonneschermpjes ramen|auto|w
 Afvalzakje en doekjes voor in de auto|auto|
-Gevarendriehoek|auto|v
-Veiligheidshesjes|auto|v
-Brandblusser|auto|v
+Gevarendriehoek|auto|a
+Veiligheidshesjes|auto|a
+Brandblusser|auto|a
 Extra spiegels voor de auto|auto|
 Reservewiel vouwwagen|auto|v
-Krik en wielmoersleutel|auto|
-Reservelampjes|auto|
+Krik en wielmoersleutel|auto|a
+Reservelampjes|auto|a
 `;
 
   // Vaste checklists, per moment
@@ -368,7 +369,7 @@ thuis|Wat we niet gebruikten noteren (volgende keer thuislaten?)
     const [name, category, flags = ''] = line.split('|');
     return {
       id: 'd-' + slug(name), type: 'item', name, category,
-      perPerson: flags.includes('p'), inTrailer: flags.includes('v'),
+      perPerson: flags.includes('p'), inTrailer: flags.includes('v'), inCar: flags.includes('a'),
       weather: flags.includes('w') ? 'warm' : flags.includes('f') ? 'fris' : '',
       order: i,
     };

@@ -258,6 +258,31 @@ test('in de standaardlijst aangeven wie wat inpakt', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('blijft in de auto: aangeven in de lijst, zichtbaar en te verbergen op de reis', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.goto('/#/lijst/tpl-std');
+  await expect(page.locator('.row.plain:has-text("Gevarendriehoek")')).toContainText('in auto');
+  await page.click('.row.plain:has-text("Wegenkaart") .check');
+  await page.click('.sheet .seg-input label:has-text("Auto")');
+  await page.click('.sheet .link.strong');
+  await expect(page.locator('.row.plain:has-text("Wegenkaart")')).toContainText('🚗 in auto');
+  await newTrip(page);
+  await expect(page.locator('.row:has-text("Wegenkaart")')).toContainText('🚗 in auto');
+  await expect(page.locator('.row:has-text("Waterpas")')).toContainText('⛺ in vouwwagen');
+  await page.click('[data-act="hide-trailer"]');
+  await expect(page.locator('.row:has-text("Wegenkaart")')).toHaveCount(0);
+  await expect(page.locator('.row:has-text("Waterpas")')).toHaveCount(0);
+  await expect(page.locator('.row:has-text("Kuipzeil")')).toHaveCount(1);
+  // zelf iets toevoegen dat in de auto blijft
+  await page.click('[data-act="hide-trailer"]');
+  await page.click('#addBtn');
+  await page.fill('.sheet input[name="name"]', 'IJskrabber');
+  await page.click('.sheet .seg-input label:has-text("Auto")');
+  await page.click('.sheet .link.strong');
+  await expect(page.locator('.row:has-text("IJskrabber")')).toContainText('🚗 in auto');
+  expect(errors).toEqual([]);
+});
+
 test('vouwwagen-checklists: afvinken en opnieuw beginnen', async ({ page }) => {
   const errors = await openApp(page);
   await newTrip(page);

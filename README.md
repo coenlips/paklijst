@@ -10,7 +10,7 @@ je opent hem in Safari, zet hem op je beginscherm en daarna werkt hij als een ge
   papieren, strand …). Alles aan te passen; een nieuwe lijst begint leeg, als kopie van een andere lijst of met de
   standaard vouwwagenlijst. Bij een reis kies je één of meer lijsten; wat op meerdere staat, komt er één keer op.
   - 👤 **per persoon**: komt voor iedere reiziger apart op de lijst (kleding, slaapzak, tandenborstel …)
-  - ⛺ **blijft in de vouwwagen**: ligt er normaal al in, alleen nakijken; op de reis te verbergen
+  - ⛺ / 🚗 **blijft in de vouwwagen of de auto**: ligt er normaal al in, alleen nakijken; op de reis te verbergen
   - ☀️ / 🍂 **weer**: alleen mee bij warm of fris weer
 - **Reizen**: een nieuwe reis zet de paklijst klaar uit de gekozen standaardlijsten (of als kopie van een eerdere reis),
   met datum, aftellen, weer en wie er meegaan.
