@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.8.0';
+const APP_VERSION = '1.9.0';
 
 /* ---------- Hulpjes ---------- */
 
@@ -270,8 +270,10 @@ function render() {
   let html = '';
   if (r.name === 'reis' && Store.get(r.id)) {
     const trip = Store.get(r.id);
-    top.title = trip.name; top.back = true;
-    top.actions = `<button class="icon-btn" data-act="trip-menu" aria-label="Meer">${ICON.more}</button>`;
+    top.title = trip.name;
+    const tasks = r.sub === 'vouwwagen';
+    top.actions = `<a class="round-toggle" href="#/reis/${trip.id}${tasks ? '' : '/vouwwagen'}" aria-label="${tasks ? 'Naar Inpakken' : 'Naar Nog kopen of doen'}" title="${tasks ? 'Inpakken' : 'Nog kopen of doen'}"><span>${tasks ? '🎒' : '✅'}</span></a>
+      <button class="icon-btn" data-act="trip-menu" aria-label="Meer">${ICON.more}</button>`;
     html = r.sub === 'vouwwagen' ? viewTripTasks(trip) : viewTripItems(trip);
     top.progress = progress(r.sub === 'vouwwagen' ? tripTasks(trip.id) : tripItems(trip.id));
   } else if (r.name === 'lijst' && Store.get(r.id)) {
@@ -361,14 +363,6 @@ function viewTrips() {
 
 /* ----- Eén reis: inpakken ----- */
 
-function tripTabs(trip, which) {
-  const p = progress(tripItems(trip.id)), q = progress(tripTasks(trip.id));
-  return `<div class="segmented">
-    <a href="#/reis/${trip.id}" class="${which === 'items' ? 'on' : ''}">🎒 Inpakken <small>${p.done}/${p.total}</small></a>
-    <a href="#/reis/${trip.id}/vouwwagen" class="${which === 'tasks' ? 'on' : ''}">✅ Nog kopen of doen <small>${q.done}/${q.total}</small></a>
-  </div>`;
-}
-
 function personChip(id, small) {
   const p = Store.get(id);
   if (!p) return '';
@@ -388,10 +382,9 @@ function viewTripItems(trip) {
   const shown = list.filter(r => !(ui.hideDone && r.checked) && !(ui.hideTrailer && (r.inTrailer || r.inCar)));
 
   let html = `<div class="trip-info"><span>${trip.start ? `${fmtDate(trip.start)}${trip.end ? ' – ' + fmtDate(trip.end) : ''}` : 'Geen datum'} · ${WEATHER[trip.weather]?.icon || ''} ${WEATHER[trip.weather]?.name || ''}</span>${st.label ? `<span class="badge${st.soon || st.now ? ' hot' : ''}">${st.label}</span>` : ''}</div>`;
-  html += tripTabs(trip, 'items');
   if (p.total && p.done === p.total) html += `<div class="card done-card">🎉 Alles ingepakt! Nog even de <a href="#/reis/${trip.id}/vouwwagen">vertrekcheck</a> doen.</div>`;
 
-  html += filterBar(all, travellers, field);
+  html += filterBar(all, travellers, field, progress(list));
 
   const cats = categories();
   const known = new Set(cats.map(c => c.id));
@@ -416,13 +409,13 @@ function viewTripItems(trip) {
 }
 
 // Eén smalle filterbalk die bij omlaag scrollen wegschuift en bij omhoog scrollen terugkomt
-function filterBar(all, travellers, field) {
+function filterBar(all, travellers, field, count) {
   const owner = ui.personMode === 'owner';
   const active = (ui.hideDone ? 1 : 0) + (ui.hideTrailer ? 1 : 0);
   const chip = (v, label, extra = '') => `<button class="chip${ui.personFilter === v ? ' on' : ''}" data-act="filter" data-v="${v}"${extra}>${label}</button>`;
   return `<div class="filterbar${ui.barHidden && !ui.filterOpen ? ' tucked' : ''}${ui.filterOpen ? ' open' : ''}" id="filterbar">
     <div class="fb-row">
-      ${travellers.length ? `<button class="fb-mode" data-act="person-mode" data-v="${owner ? 'packer' : 'owner'}" title="Wissel tussen wie het inpakt en van wie het is">${owner ? '👤 Van' : '🎒 Pakt'}<i>⇄</i></button>` : ''}
+      <span class="count-pill" title="Ingepakt van totaal">${count.done}/${count.total}</span>
       <div class="chips fb-chips" role="group" aria-label="Wie">
         ${chip('all', 'Iedereen')}
         ${travellers.map(t => {
@@ -483,7 +476,8 @@ function itemRow(r) {
 
 function viewTripTasks(trip) {
   const all = tripTasks(trip.id);
-  let html = tripTabs(trip, 'tasks');
+  const tp = progress(all);
+  let html = `<div class="count-row"><h2>✅ Nog kopen of doen</h2><span class="count-pill">${tp.done}/${tp.total}</span></div>`;
   for (const ph of DEFAULTS.PHASES) {
     const list = all.filter(t => t.phase === ph.id).sort(byOrder);
     if (!list.length) continue;

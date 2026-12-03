@@ -80,7 +80,7 @@ test('meerdere standaardlijsten: maken, combineren zonder dubbelingen', async ({
   await expect(page.locator('.row', { hasText: 'Boogieboard' })).toHaveCount(1);
   await expect(page.locator('.row', { hasText: 'Zonnebrand en aftersun' })).toHaveCount(1);
   await expect(page.locator('.row', { hasText: 'Kuipzeil' })).toHaveCount(1);
-  await page.click('.segmented a:has-text("Nog kopen of doen")');
+  await page.click('.round-toggle');
   await expect(page.locator('.row', { hasText: 'Zand uit de auto zuigen' })).toHaveCount(1);
 
   // reis met alleen Strand
@@ -187,13 +187,13 @@ test('afvinken, wie het deed, verbergen en voortgang', async ({ page }) => {
   const name = await first.locator('.name').textContent();
   await first.click();
   await expect(page.locator('.row.checked').first()).toContainText('✓ Coen');
-  await expect(page.locator('.segmented a.on small')).toContainText('1/');
+  await expect(page.locator('.filterbar .count-pill')).toContainText('1/');
   await page.click('[data-act="filter-menu"]');
   await page.click('[data-act="hide-done"]');
   await expect(page.locator('.row .name', { hasText: name })).toHaveCount(0);
   // weer uitvinken via een herstart (blijft bewaard)
   await page.reload();
-  await expect(page.locator('.segmented a.on small')).toContainText('1/');
+  await expect(page.locator('.filterbar .count-pill')).toContainText('1/');
   expect(errors).toEqual([]);
 });
 
@@ -289,7 +289,8 @@ test('van wie het is en wie het inpakt', async ({ page }) => {
   // filter: wie pakt in / van wie
   await page.click('.chip[data-act="filter"]:has-text("Ella")');
   await expect(page.locator('.row:has-text("Luifel")')).toHaveCount(0);
-  await page.click('[data-act="person-mode"][data-v="owner"]');
+  await page.click('[data-act="filter-menu"]');
+  await page.click('.fb-panel [data-act="person-mode"][data-v="owner"]');
   await expect(page.locator('.row:has-text("Luifel")')).toHaveCount(1);
 
   // reis zonder Ella: haar spullen gaan niet mee
@@ -391,7 +392,7 @@ test('oude namen met een aantal ervoor geven geen dubbele items', async ({ page 
 test('vouwwagen-checklists: afvinken en opnieuw beginnen', async ({ page }) => {
   const errors = await openApp(page);
   await newTrip(page);
-  await page.click('.segmented a:has-text("Nog kopen of doen")');
+  await page.click('.round-toggle');
   const vertrek = page.locator('.group', { hasText: 'Vertrekcheck' });
   await vertrek.locator('.row .check').nth(0).click();
   await vertrek.locator('.row .check').nth(1).click();
@@ -438,7 +439,8 @@ test('opent op de eerstvolgende vakantie; via ... naar een andere', async ({ pag
   await expect(page).toHaveURL(/#\/reis\/t-later$/);
   await expect(page.locator('#title')).toHaveText('Herfst');
   // terug naar het overzicht kan nog steeds
-  await page.click('#backBtn');
+  await expect(page.locator('#backBtn')).toBeHidden();
+  await page.click('#tabbar a[data-tab="reizen"]');
   await expect(page.locator('#view')).toContainText('Vorig jaar');
   expect(errors).toEqual([]);
 });
