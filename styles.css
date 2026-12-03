@@ -329,3 +329,4 @@ body.with-progress .topbar { padding-bottom: 20px; border-bottom-color: transpar
 .count-pill { flex: none; height: 34px; padding: 0 12px; border-radius: 999px; background: var(--line); font-size: 14px; font-weight: 750; display: inline-flex; align-items: center; font-variant-numeric: tabular-nums; }
 .count-row { display: flex; align-items: center; justify-content: space-between; margin: 4px 4px 14px; }
 .count-row h2 { margin: 0; font-size: 18px; }
+.round-toggle .emoji-img { display: block; }

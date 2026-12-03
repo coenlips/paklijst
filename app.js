@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.9.0';
+const APP_VERSION = '1.9.1';
 
 /* ---------- Hulpjes ---------- */
 
@@ -272,7 +272,7 @@ function render() {
     const trip = Store.get(r.id);
     top.title = trip.name;
     const tasks = r.sub === 'vouwwagen';
-    top.actions = `<a class="round-toggle" href="#/reis/${trip.id}${tasks ? '' : '/vouwwagen'}" aria-label="${tasks ? 'Naar Inpakken' : 'Naar Nog kopen of doen'}" title="${tasks ? 'Inpakken' : 'Nog kopen of doen'}"><span>${tasks ? '🎒' : '✅'}</span></a>
+    top.actions = `<a class="round-toggle" href="#/reis/${trip.id}${tasks ? '' : '/vouwwagen'}" aria-label="${tasks ? 'Naar Inpakken' : 'Naar Nog kopen of doen'}" title="${tasks ? 'Inpakken' : 'Nog kopen of doen'}">${emojiIcon(tasks ? '🎒' : '✅')}</a>
       <button class="icon-btn" data-act="trip-menu" aria-label="Meer">${ICON.more}</button>`;
     html = r.sub === 'vouwwagen' ? viewTripTasks(trip) : viewTripItems(trip);
     top.progress = progress(r.sub === 'vouwwagen' ? tripTasks(trip.id) : tripItems(trip.id));
@@ -313,6 +313,36 @@ function render() {
   view.innerHTML = html;
   view.dataset.view = r.name + (r.sub ? '-' + r.sub : '');
   if (focused && $('#' + focused, view)) { const el = $('#' + focused, view); el.focus(); try { el.setSelectionRange(caret, caret); } catch { /* */ } }
+}
+
+// Emoji als plaatje, met het getekende deel precies in het midden (lettertypes zetten emoji vaak iets scheef)
+const emojiCache = new Map();
+function emojiIcon(e, size = 20) {
+  if (!emojiCache.has(e)) {
+    let src = '';
+    try {
+      const S = 128, c = document.createElement('canvas');
+      c.width = c.height = S;
+      const x = c.getContext('2d', { willReadFrequently: true });
+      x.font = '80px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+      x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillText(e, S / 2, S / 2);
+      const d = x.getImageData(0, 0, S, S).data;
+      let l = S, r = -1, t = S, b = -1;
+      for (let y = 0; y < S; y++) for (let i = 0; i < S; i++) {
+        if (d[(y * S + i) * 4 + 3] > 8) { if (i < l) l = i; if (i > r) r = i; if (y < t) t = y; if (y > b) b = y; }
+      }
+      if (r >= 0) {
+        const w = r - l + 1, h = b - t + 1, side = Math.max(w, h), o = document.createElement('canvas');
+        o.width = o.height = side;
+        o.getContext('2d').drawImage(c, l, t, w, h, (side - w) / 2, (side - h) / 2, w, h);
+        src = o.toDataURL();
+      }
+    } catch { /* geen canvas */ }
+    emojiCache.set(e, src);
+  }
+  const src = emojiCache.get(e);
+  return src ? `<img class="emoji-img" src="${src}" width="${size}" height="${size}" alt="">` : `<span>${e}</span>`;
 }
 
 const ICON = {
@@ -381,7 +411,7 @@ function viewTripItems(trip) {
   else if (ui.personFilter !== 'all') list = list.filter(r => field(r) === ui.personFilter);
   const shown = list.filter(r => !(ui.hideDone && r.checked) && !(ui.hideTrailer && (r.inTrailer || r.inCar)));
 
-  let html = `<div class="trip-info"><span>${trip.start ? `${fmtDate(trip.start)}${trip.end ? ' – ' + fmtDate(trip.end) : ''}` : 'Geen datum'} · ${WEATHER[trip.weather]?.icon || ''} ${WEATHER[trip.weather]?.name || ''}</span>${st.label ? `<span class="badge${st.soon || st.now ? ' hot' : ''}">${st.label}</span>` : ''}</div>`;
+  let html = '';
   if (p.total && p.done === p.total) html += `<div class="card done-card">🎉 Alles ingepakt! Nog even de <a href="#/reis/${trip.id}/vouwwagen">vertrekcheck</a> doen.</div>`;
 
   html += filterBar(all, travellers, field, progress(list));
