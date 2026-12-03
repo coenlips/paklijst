@@ -188,6 +188,7 @@ test('afvinken, wie het deed, verbergen en voortgang', async ({ page }) => {
   await first.click();
   await expect(page.locator('.row.checked').first()).toContainText('✓ Coen');
   await expect(page.locator('.segmented a.on small')).toContainText('1/');
+  await page.click('[data-act="filter-menu"]');
   await page.click('[data-act="hide-done"]');
   await expect(page.locator('.row .name', { hasText: name })).toHaveCount(0);
   // weer uitvinken via een herstart (blijft bewaard)
@@ -316,6 +317,7 @@ test('blijft in de auto: aangeven in de lijst, zichtbaar en te verbergen op de r
   await newTrip(page);
   await expect(page.locator('.row:has-text("Wegenkaart")')).toContainText('🚗 in auto');
   await expect(page.locator('.row:has-text("Waterpas")')).toContainText('⛺ in vouwwagen');
+  await page.click('[data-act="filter-menu"]');
   await page.click('[data-act="hide-trailer"]');
   await expect(page.locator('.row:has-text("Wegenkaart")')).toHaveCount(0);
   await expect(page.locator('.row:has-text("Waterpas")')).toHaveCount(0);

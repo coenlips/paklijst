@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.6.1';
+const APP_VERSION = '1.7.0';
 
 /* ---------- Hulpjes ---------- */
 
@@ -378,21 +378,7 @@ function viewTripItems(trip) {
   html += `<div class="progress-row"><div class="bar big"><i style="width:${p.pct}%"></i></div><b>${p.pct}%</b></div>`;
   if (p.total && p.done === p.total) html += `<div class="card done-card">🎉 Alles ingepakt! Nog even de <a href="#/reis/${trip.id}/vouwwagen">vertrekcheck</a> doen.</div>`;
 
-  if (travellers.length) html += `<div class="mode-switch" role="group" aria-label="Filter op">
-    <button class="${ui.personMode !== 'owner' ? 'on' : ''}" data-act="person-mode" data-v="packer">🎒 Wie pakt in</button>
-    <button class="${ui.personMode === 'owner' ? 'on' : ''}" data-act="person-mode" data-v="owner">👤 Van wie</button></div>`;
-  html += `<div class="chips" role="group" aria-label="Wie">
-    <button class="chip${ui.personFilter === 'all' ? ' on' : ''}" data-act="filter" data-v="all">Iedereen</button>
-    <button class="chip${ui.personFilter === 'shared' ? ' on' : ''}" data-act="filter" data-v="shared">${ui.personMode === 'owner' ? 'Gedeeld' : 'Niemand'}</button>
-    ${travellers.map(t => {
-      const tp = progress(all.filter(r => field(r) === t.id));
-      return `<button class="chip${ui.personFilter === t.id ? ' on' : ''}" data-act="filter" data-v="${t.id}" style="--pc:${personColor(t)}">${esc(t.emoji || '🙂')} ${esc(t.name)} <small>${tp.done}/${tp.total}</small></button>`;
-    }).join('')}
-  </div>
-  <div class="chips toggles">
-    <button class="chip toggle${ui.hideDone ? ' on' : ''}" data-act="hide-done">Ingepakt verbergen</button>
-    <button class="chip toggle${ui.hideTrailer ? ' on' : ''}" data-act="hide-trailer">⛺🚗 Ligt al in vouwwagen of auto verbergen</button>
-  </div>`;
+  html += filterBar(all, travellers, field);
 
   const cats = categories();
   const known = new Set(cats.map(c => c.id));
@@ -415,6 +401,47 @@ function viewTripItems(trip) {
   if (!all.length) html += `<div class="empty"><p>Deze lijst is nog leeg. Voeg iets toe met de plusknop.</p></div>`;
   return html;
 }
+
+// Eén smalle filterbalk die bij omlaag scrollen wegschuift en bij omhoog scrollen terugkomt
+function filterBar(all, travellers, field) {
+  const owner = ui.personMode === 'owner';
+  const active = (ui.hideDone ? 1 : 0) + (ui.hideTrailer ? 1 : 0);
+  const chip = (v, label, extra = '') => `<button class="chip${ui.personFilter === v ? ' on' : ''}" data-act="filter" data-v="${v}"${extra}>${label}</button>`;
+  return `<div class="filterbar${ui.barHidden && !ui.filterOpen ? ' tucked' : ''}${ui.filterOpen ? ' open' : ''}" id="filterbar">
+    <div class="fb-row">
+      ${travellers.length ? `<button class="fb-mode" data-act="person-mode" data-v="${owner ? 'packer' : 'owner'}" title="Wissel tussen wie het inpakt en van wie het is">${owner ? '👤 Van' : '🎒 Pakt'}<i>⇄</i></button>` : ''}
+      <div class="chips fb-chips" role="group" aria-label="Wie">
+        ${chip('all', 'Iedereen')}
+        ${travellers.map(t => {
+          const tp = progress(all.filter(r => field(r) === t.id));
+          return chip(t.id, `${esc(t.emoji || '🙂')} ${esc(t.name)} <small>${tp.done}/${tp.total}</small>`, ` style="--pc:${personColor(t)}"`);
+        }).join('')}
+        ${chip('shared', owner ? 'Gedeeld' : 'Niemand')}
+      </div>
+      <button class="fb-more${active ? ' active' : ''}" data-act="filter-menu" aria-expanded="${!!ui.filterOpen}" aria-label="Meer filters">
+        <svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg>${active ? `<b>${active}</b>` : ''}</button>
+    </div>
+    ${ui.filterOpen ? `<div class="fb-panel">
+      ${travellers.length ? `<div class="mode-switch" role="group" aria-label="Personen filteren op">
+        <button class="${owner ? '' : 'on'}" data-act="person-mode" data-v="packer">🎒 Wie pakt in</button>
+        <button class="${owner ? 'on' : ''}" data-act="person-mode" data-v="owner">👤 Van wie</button></div>` : ''}
+      <button class="fb-toggle${ui.hideDone ? ' on' : ''}" data-act="hide-done" aria-pressed="${!!ui.hideDone}"><span>✓ Ingepakt verbergen</span><i></i></button>
+      <button class="fb-toggle${ui.hideTrailer ? ' on' : ''}" data-act="hide-trailer" aria-pressed="${!!ui.hideTrailer}"><span>⛺🚗 Ligt al in vouwwagen of auto verbergen</span><i></i></button>
+    </div>` : ''}
+  </div>`;
+}
+
+let lastY = scrollY;
+addEventListener('scroll', () => {
+  const y = Math.max(0, scrollY), d = y - lastY;
+  if (Math.abs(d) < 6) return;
+  lastY = y;
+  const hide = d > 0 && y > 160;
+  if (hide === !!ui.barHidden) return;
+  ui.barHidden = hide;
+  const bar = document.getElementById('filterbar');
+  if (bar && !ui.filterOpen) bar.classList.toggle('tucked', hide);
+}, { passive: true });
 
 const personOrder = r => (Store.get(ownerOf(r) || r.personId) || { order: -1 }).order;
 
@@ -1027,6 +1054,7 @@ document.addEventListener('click', async e => {
     case 'filter': ui.personFilter = v; render(); break;
     case 'person-mode': ui.personMode = v; ls.set('paklijst-person-mode', v); render(); break;
     case 'assign-mode': ui.assignMode = v; render(); break;
+    case 'filter-menu': ui.filterOpen = !ui.filterOpen; render(); break;
     case 'hide-done': ui.hideDone = !ui.hideDone; ls.set('paklijst-hide-done', ui.hideDone); render(); break;
     case 'hide-trailer': ui.hideTrailer = !ui.hideTrailer; ls.set('paklijst-hide-trailer', ui.hideTrailer); render(); break;
     case 'collapse': ui.collapsed.has(v) ? ui.collapsed.delete(v) : ui.collapsed.add(v); render(); break;
