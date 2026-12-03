@@ -249,3 +249,11 @@ main { max-width: 720px; margin: 0 auto; padding: 14px 14px 40px; }
   opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* Wie pakt in (standaardlijst) */
+.assign-bar { margin: 0 0 6px; }
+.assign-bar > .small { margin: 0 4px; display: block; }
+.assign-bar .chips { padding-top: 6px; }
+.assign-hint { margin: 0 4px 12px; padding: 8px 12px; border-radius: 10px; background: var(--orange-soft); font-size: 14px; }
+.row.assigned { background: var(--green-soft); }
+.sheet-body label.packer small { display: block; font-weight: 400; margin-top: 6px; }

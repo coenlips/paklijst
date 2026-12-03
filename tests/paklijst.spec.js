@@ -213,6 +213,51 @@ test('filter per persoon en zelf iets toevoegen (ook op de basislijst)', async (
   expect(errors).toEqual([]);
 });
 
+test('in de standaardlijst aangeven wie wat inpakt', async ({ page }) => {
+  const errors = await openApp(page);
+  await addPerson(page, 'Coen');
+  await addPerson(page, 'Anne');
+  await page.goto('/#/lijst/tpl-std');
+  // snel toewijzen: Anne kiezen en op items tikken
+  await page.click('.assign-bar .chip:has-text("Anne")');
+  await page.click('.row.plain:has-text("Kuipzeil") .check');
+  await page.click('.row.plain:has-text("Luifel") .check');
+  await expect(page.locator('.row.assigned')).toHaveCount(2);
+  await page.click('.row.plain:has-text("Luifel") .check');   // nog een keer: weer weg
+  await expect(page.locator('.row.assigned')).toHaveCount(1);
+  await page.click('.row.plain:has-text("Zwemkleding") .check');   // per persoon: niet toe te wijzen
+  await expect(page.locator('#toast')).toContainText('per persoon');
+  // via het item zelf
+  await page.click('.assign-bar .chip:has-text("Wijzigen")');
+  await page.click('.row.plain:has-text("Disselslot") .check');
+  await page.selectOption('.sheet select[name="packer"]', { label: '🧔 Coen' });
+  await page.click('.sheet .link.strong');
+  await expect(page.locator('.row.plain:has-text("Disselslot") .person')).toContainText('Coen');
+
+  // nieuwe reis: staat bij de juiste persoon
+  await newTrip(page);
+  await expect(page.locator('.row:has-text("Kuipzeil") .person')).toContainText('Anne');
+  await expect(page.locator('.row:has-text("Disselslot") .person')).toContainText('Coen');
+  await expect(page.locator('.row:has-text("Luifel") .person')).toHaveCount(0);
+
+  // later wijzigen in de lijst schuift mee op de komende reis
+  const trip = page.url();
+  await page.goto('/#/lijst/tpl-std');
+  await page.click('.assign-bar .chip:has-text("Coen")');
+  await page.click('.row.plain:has-text("Kuipzeil") .check');
+  await page.goto(trip);
+  await expect(page.locator('.row:has-text("Kuipzeil") .person')).toContainText('Coen');
+
+  // reis zonder Anne: haar spullen staan bij niemand
+  await page.goto('/#/');
+  await page.click('#addBtn');
+  await page.fill('.sheet input[name="name"]', 'Zonder Anne');
+  await page.click('.sheet label.check-chip:has-text("Anne")');
+  await page.click('.sheet .link.strong');
+  await expect(page.locator('.row:has-text("Disselslot") .person')).toContainText('Coen');
+  expect(errors).toEqual([]);
+});
+
 test('vouwwagen-checklists: afvinken en opnieuw beginnen', async ({ page }) => {
   const errors = await openApp(page);
   await newTrip(page);

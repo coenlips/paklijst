@@ -14,6 +14,7 @@ je opent hem in Safari, zet hem op je beginscherm en daarna werkt hij als een ge
   - ☀️ / 🍂 **weer**: alleen mee bij warm of fris weer
 - **Reizen**: een nieuwe reis zet de paklijst klaar uit de gekozen standaardlijsten (of als kopie van een eerdere reis),
   met datum, aftellen, weer en wie er meegaan.
+- **Wie pakt in**: per item in een standaardlijst aangeven wie het standaard inpakt (los per item of snel achter elkaar met de knoppen bovenaan); bij een nieuwe reis staat het dan bij die persoon.
 - **Afvinken** per reis, met voortgang per categorie en per persoon, filter op persoon, ingepakte dingen verbergen,
   en zie wie iets heeft afgevinkt. Zelf iets toevoegen kan ook meteen op de basislijst.
 - **Checklists** per moment (per standaardlijst): voorbereiden, inladen, vertrekcheck, opbouwen, afbreken en thuiskomst.
