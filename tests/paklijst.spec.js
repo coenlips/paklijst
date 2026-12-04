@@ -413,7 +413,11 @@ test('kopie van een eerdere reis neemt zelf toegevoegde dingen mee', async ({ pa
   await page.click('#addBtn');
   await page.fill('.sheet input[name="name"]', 'Herfstweekend');
   const first = await page.evaluate(() => Store.list('trip')[0].id);
+  await expect(page.locator('.sheet .from-trip')).toBeHidden();
+  await expect(page.locator('.sheet .from-base')).toBeVisible();
   await page.click('.sheet .choice:has(input[value="trip"])');
+  await expect(page.locator('.sheet .from-base')).toBeHidden();
+  await expect(page.locator('.sheet .from-trip')).toBeVisible();
   await page.selectOption('.sheet select[name="from"]', first);
   await page.click('.sheet .link.strong');
   await expect(page.locator('.row', { hasText: 'Opblaaskano' })).toHaveCount(1);

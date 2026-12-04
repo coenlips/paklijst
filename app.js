@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.19.0';
+const APP_VERSION = '1.19.1';
 
 /* ---------- Hulpjes ---------- */
 
@@ -818,27 +818,30 @@ function tripForm(trip) {
     <label>Wie gaan er mee?</label>
     ${ps.length ? `<div class="chips wrap">${ps.map(p => `<label class="chip check-chip" style="--pc:${personColor(p)}"><input type="checkbox" name="people" value="${p.id}"${sel.includes(p.id) ? ' checked' : ''}><span>${esc(p.emoji || '🙂')} ${esc(p.name)}</span></label>`).join('')}</div>`
       : '<p class="muted small">Nog geen reizigers; die voeg je toe bij Instellingen. Per-persoonsspullen komen dan één keer op de lijst.</p>'}
-    <label>Standaardlijsten</label>
-    <div class="chips wrap">${tpls.map(t => `<label class="chip check-chip"><input type="checkbox" name="templates" value="${t.id}"${selT.includes(t.id) ? ' checked' : ''}><span>${esc(t.icon || '📋')} ${esc(t.name)}</span></label>`).join('')}</div>
-    <p class="muted small">${trip ? 'Wat op een lijst staat die je erbij aanzet, komt erbij; wat je al had, blijft staan.' : 'Kies er één of meer; wat op meerdere lijsten staat, komt er één keer op.'}</p>
     ${trip || !pastTrips.length ? '' : `<label>Hoe wil je de paklijst vullen?</label>
       <div class="choice-cards">
-        <label class="choice"><input type="radio" name="fromMode" value="base" checked><span><b>📋 Vers uit de standaardlijsten</b>
-          <small>Alles van de standaardlijsten die je hierboven kiest. Het handigst als je je standaardlijst goed bijhoudt.</small></span></label>
+        <label class="choice"><input type="radio" name="fromMode" value="base" checked><span><b>📋 Uit standaardlijsten</b>
+          <small>Je kiest hieronder een of meer standaardlijsten.</small></span></label>
         <label class="choice"><input type="radio" name="fromMode" value="trip"><span><b>🔁 Hetzelfde als een eerdere reis</b>
           <small>Precies wat er toen op de paklijst stond, ook wat je toen zelf hebt toegevoegd of weggehaald. Alles begint weer niet afgevinkt.</small></span></label>
-      </div>
-      <label class="from-trip">Welke reis<select name="from">${options(pastTrips.map(t => [t.id, t.name]), pastTrips[0].id)}</select></label>
-      <p class="muted small from-trip">Nog kopen of doen komt altijd vers uit de standaardlijsten.</p>`}`;
+      </div>`}
+    <div class="from-base"><label>Standaardlijsten</label>
+    <div class="chips wrap">${tpls.map(t => `<label class="chip check-chip"><input type="checkbox" name="templates" value="${t.id}"${selT.includes(t.id) ? ' checked' : ''}><span>${esc(t.icon || '📋')} ${esc(t.name)}</span></label>`).join('')}</div>
+    <p class="muted small">${trip ? 'Wat op een lijst staat die je erbij aanzet, komt erbij; wat je al had, blijft staan.' : 'Kies er één of meer; wat op meerdere lijsten staat, komt er één keer op.'}</p></div>
+    ${trip || !pastTrips.length ? '' : `<div class="from-trip"><label>Welke reis<select name="from">${options(pastTrips.map(t => [t.id, t.name]), pastTrips[0].id)}</select></label>
+      <p class="muted small">Nog kopen of doen komt vers uit de standaardlijsten van die reis.</p></div>`}`;
 }
 
 function newTrip() {
   sheet('Nieuwe reis', tripForm(null), {
     submit: 'Maak aan',
     onSubmit: async fd => {
-      const trip = { id: uid(), type: 'trip', name: fd.get('name').trim(), start: fd.get('start'), end: fd.get('end'), weather: fd.get('weather'), people: fd.getAll('people'), templates: fd.getAll('templates'), createdAt: Date.now() };
-      ls.set('paklijst-last-tpls', trip.templates);
       const from = fd.get('fromMode') === 'trip' ? fd.get('from') : 'base';
+      const src = from !== 'base' && Store.get(from);
+      // bij een kopie: dezelfde standaardlijsten als die reis (voor Nog kopen of doen en later bijwerken)
+      const tplIds = src ? tripTemplates(src) : fd.getAll('templates');
+      const trip = { id: uid(), type: 'trip', name: fd.get('name').trim(), start: fd.get('start'), end: fd.get('end'), weather: fd.get('weather'), people: fd.getAll('people'), templates: tplIds, createdAt: Date.now() };
+      if (!src) ls.set('paklijst-last-tpls', trip.templates);
       Store.map.set(trip.id, trip);   // even, zodat de hulpjes hieronder de reis vinden
       const copy = from && from !== 'base';
       const recs = [...(copy ? copyFromTrip(trip, from) : []), ...missingFromBase(trip).filter(r => !copy || r.type === 'tripTask')];

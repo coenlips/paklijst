@@ -433,3 +433,6 @@ li.dragging { pointer-events: none; position: relative; z-index: 30; background:
 li.dragging .check { transform: scale(1.02); }
 body.is-dragging { -webkit-user-select: none; user-select: none; }
 body.is-dragging .group { overflow: visible; }
+
+/* Nieuwe reis: alleen tonen wat bij de gekozen manier hoort */
+form:has(input[name="fromMode"][value="trip"]:checked) .from-base { display: none; }
