@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.18.2';
+const APP_VERSION = '1.19.0';
 
 /* ---------- Hulpjes ---------- */
 
@@ -278,6 +278,7 @@ function route() {
 }
 
 function render() {
+  if (ui.dragging) { ui.renderLater = true; return; }   // tijdens het slepen niet opnieuw tekenen
   const r = route();
   const view = $('#view');
   const top = { title: 'Paklijst', back: false, actions: '', progress: null };
@@ -460,7 +461,7 @@ function viewTripItems(trip) {
         <span class="gicon">${c.icon || '📦'}</span><span class="gname">${esc(c.name)}</span>
         <span class="gcount">${cp.done === cp.total ? ICON.check : `${cp.done}/${cp.total}`}</span><span class="chev${closed ? '' : ' open'}">${ICON.chevron}</span>
       </button>
-      ${closed ? '' : rows.length ? `<ul class="rows">${rows.map(itemRow).join('')}</ul>` : `<p class="muted small pad">Alles ingepakt.</p>`}
+      ${closed ? '' : rows.length ? `<ul class="rows"${q ? '' : ` data-drop="tripItem" data-owner="${trip.id}" data-group="${esc(c.id)}"`}>${rows.map(itemRow).join('')}</ul>` : `<p class="muted small pad">Alles ingepakt.</p>`}
     </section>`;
   }
   if (!all.length) html += `<div class="empty"><p>Deze lijst is nog leeg. Voeg iets toe met de plusknop.</p></div>`;
@@ -574,7 +575,7 @@ function viewTripTasks(trip) {
         <span class="gicon">${ph.icon}</span><span class="gname">${ph.name}<small>${ph.hint}</small></span>
         <span class="gcount">${p.done === p.total ? ICON.check : `${p.done}/${p.total}`}</span><span class="chev${closed ? '' : ' open'}">${ICON.chevron}</span>
       </button>
-      ${closed ? '' : `<ul class="rows">${list.map(t => {
+      ${closed ? '' : `<ul class="rows" data-drop="tripTask" data-owner="${trip.id}" data-group="${ph.id}">${list.map(t => {
         const by = t.checked && t.checkedBy && Store.get(t.checkedBy);
         const meta = (by ? `<span class="by">✓ ${esc(by.name)}</span>` : '') + (t.note ? `<span class="note">${esc(t.note)}</span>` : '') + (t.ricettaAt && !t.checked ? '<span class="tag">🛒 in Ricetta</span>' : '') + (t.ricettaDone && t.checked ? '<span class="tag">🛒 gekocht via Ricetta</span>' : '');
         return `<li class="row${t.checked ? ' checked' : ''}" data-id="${t.id}"><button class="check" data-act="toggle" data-id="${t.id}" aria-pressed="${!!t.checked}"><span class="box">${ICON.check}</span>
@@ -617,7 +618,7 @@ function viewBase(tpl) {
   if (ui.assign && !Store.get(ui.assign)) ui.assign = null;
   const all = tplItems(tpl.id);
   const af = ui.assignMode === 'owner' ? 'owner' : 'packer';
-  let html = tplTabs(tpl, 'items') + `<p class="intro muted">Bij een nieuwe reis met deze lijst komt dit op de paklijst; per persoon (👤) voor elke reiziger, en alleen wat bij het weer past. Tik op iets om het te wijzigen.</p><div class="fold-row"><button class="fold-all" data-act="collapse-all" aria-label="Alles inklappen"></button></div>`;
+  let html = tplTabs(tpl, 'items') + `<p class="intro muted">Bij een nieuwe reis met deze lijst komt dit op de paklijst; per persoon (👤) voor elke reiziger, en alleen wat bij het weer past. Tik op iets om het te wijzigen; houd het vast en sleep om de volgorde te veranderen.</p><div class="fold-row"><button class="fold-all" data-act="collapse-all" aria-label="Alles inklappen"></button></div>`;
   if (ps.length) {
     html += `<div class="assign-bar"><div class="mode-switch" role="group" aria-label="Snel toewijzen">
         <button class="${af === 'packer' ? 'on' : ''}" data-act="assign-mode" data-v="packer">🎒 Wie pakt in</button>
@@ -635,7 +636,7 @@ function viewBase(tpl) {
     const key = tpl.id + 'base' + c.id, closed = !q && ui.collapsed.has(key);
     html += `<section class="group">
       <button class="group-head" data-act="collapse" data-v="${key}" aria-expanded="${!closed}"><span class="gicon">${c.icon || '📦'}</span><span class="gname">${esc(c.name)}</span><span class="gcount">${list.length}</span><span class="chev${closed ? '' : ' open'}">${ICON.chevron}</span></button>
-      ${closed ? '' : `<ul class="rows">${list.map(i => `<li class="row plain${ui.assign && !i.perPerson && (af === 'owner' ? ownersOf(i).includes(ui.assign) : i.packer === ui.assign) ? ' assigned' : ''}"><button class="check" data-act="${ui.assign ? 'assign-item' : 'edit-item'}" data-id="${i.id}"><span class="label"><span class="name">${qtyText(i)}${esc(i.name)}</span>
+      ${closed ? '' : `<ul class="rows"${q ? '' : ` data-drop="item" data-owner="${tpl.id}" data-group="${esc(c.id)}"`}>${list.map(i => `<li data-id="${i.id}" class="row plain${ui.assign && !i.perPerson && (af === 'owner' ? ownersOf(i).includes(ui.assign) : i.packer === ui.assign) ? ' assigned' : ''}"><button class="check" data-act="${ui.assign ? 'assign-item' : 'edit-item'}" data-id="${i.id}"><span class="label"><span class="name">${qtyText(i)}${esc(i.name)}</span>
         <span class="meta">${i.perPerson ? '<span class="tag">👤 per persoon</span>' : tplWho(i)}${stayTag(i)}${i.weather ? `<span class="tag">${WEATHER[i.weather].icon} ${i.weather}</span>` : ''}</span></span></button></li>`).join('')}
         ${c.id === '_overig' ? '' : `<li class="row add"><button class="check" data-act="new-item" data-v="${c.id}"><span class="label muted">+ Toevoegen aan ${esc(c.name)}</span></button></li>`}</ul>`}
     </section>`;
@@ -644,13 +645,13 @@ function viewBase(tpl) {
 }
 
 function viewTasks(tpl) {
-  let html = tplTabs(tpl, 'tasks') + `<p class="intro muted">Vaste checklists, bijvoorbeeld voor de vouwwagen. Elke reis met deze lijst krijgt er een eigen kopie van om af te vinken. Laat een moment leeg als je het niet nodig hebt.</p><div class="fold-row"><button class="fold-all" data-act="collapse-all" aria-label="Alles inklappen"></button></div>`;
+  let html = tplTabs(tpl, 'tasks') + `<p class="intro muted">Vaste checklists, bijvoorbeeld voor de vouwwagen. Elke reis met deze lijst krijgt er een eigen kopie van om af te vinken. Laat een moment leeg als je het niet nodig hebt. Houd iets vast en sleep om de volgorde te veranderen.</p><div class="fold-row"><button class="fold-all" data-act="collapse-all" aria-label="Alles inklappen"></button></div>`;
   for (const ph of DEFAULTS.PHASES) {
     const list = tplTasks(tpl.id).filter(t => t.phase === ph.id).sort(byOrder);
     const key = tpl.id + 'tpl' + ph.id, closed = ui.collapsed.has(key);
     html += `<section class="group phase">
       <button class="group-head" data-act="collapse" data-v="${key}" aria-expanded="${!closed}"><span class="gicon">${ph.icon}</span><span class="gname">${ph.name}<small>${ph.hint}</small></span><span class="gcount">${list.length}</span><span class="chev${closed ? '' : ' open'}">${ICON.chevron}</span></button>
-      ${closed ? '' : `<ul class="rows">${list.map(t => `<li class="row plain"><button class="check" data-act="edit-task" data-id="${t.id}"><span class="label"><span class="name">${esc(t.name)}</span></span></button></li>`).join('')}
+      ${closed ? '' : `<ul class="rows" data-drop="task" data-owner="${tpl.id}" data-group="${ph.id}">${list.map(t => `<li class="row plain" data-id="${t.id}"><button class="check" data-act="edit-task" data-id="${t.id}"><span class="label"><span class="name">${esc(t.name)}</span></span></button></li>`).join('')}
         <li class="row add"><button class="check" data-act="new-task" data-v="${ph.id}"><span class="label muted">+ Toevoegen</span></button></li></ul>`}
     </section>`;
   }
@@ -1510,6 +1511,141 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && r.name === 'reis' && r.sub === 'vouwwagen' && Store.get(r.id)) { ricettaLast = 0; fromRicetta(Store.get(r.id), { quiet: true }); }
 });
 addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+
+/* ---------- Slepen om de volgorde te veranderen ---------- */
+// Houd een regel even vast en sleep hem naar een andere plek, ook naar een ander blok
+// (andere categorie of ander moment). Werkt op de reis en in de standaardlijsten.
+
+const Drag = (() => {
+  const HOLD = 380, MOVE_CANCEL = 9;
+  let timer = null, start = null, d = null, suppressClick = false, raf = 0;
+
+  const point = e => e.touches ? e.touches[0] || e.changedTouches[0] : e;
+
+  function begin(li) {
+    const ul = li.parentElement;
+    const r = li.getBoundingClientRect();
+    d = { li, kind: ul.dataset.drop, owner: ul.dataset.owner, fromGroup: ul.dataset.group, grabY: start.y - r.top, y: start.y };
+    ui.dragging = true;
+    li.classList.add('dragging');
+    document.body.classList.add('is-dragging');
+    if (navigator.vibrate) navigator.vibrate(12);
+    suppressClick = true;
+    loop();
+  }
+
+  function place() {
+    const { li } = d;
+    li.style.transform = '';
+    const el = document.elementFromPoint(start.x, d.y);
+    let target = el && el.closest('li[data-id]');
+    let ul = target && target.parentElement;
+    if (target && target !== li && ul?.dataset.drop === d.kind && ul.dataset.owner === d.owner) {
+      const r = target.getBoundingClientRect();
+      ul.insertBefore(li, d.y < r.top + r.height / 2 ? target : target.nextSibling);
+    } else if (!target) {
+      // boven een (open) blokkop: bovenaan dat blok
+      const head = el && el.closest('.group-head');
+      const list = head && head.parentElement.querySelector(`ul[data-drop="${d.kind}"][data-owner="${d.owner}"]`);
+      if (list && li.parentElement !== list) list.insertBefore(li, list.firstChild);
+    }
+    const r = li.getBoundingClientRect();
+    li.style.transform = `translateY(${d.y - d.grabY - r.top}px)`;
+  }
+
+  // Automatisch scrollen bij de rand van het scherm
+  function loop() {
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(function step() {
+      if (!d) return;
+      const edge = 110, h = innerHeight;
+      const v = d.y < edge ? -Math.ceil((edge - d.y) / 8) : d.y > h - edge ? Math.ceil((d.y - (h - edge)) / 8) : 0;
+      if (v) { scrollBy(0, v); place(); }
+      raf = requestAnimationFrame(step);
+    });
+  }
+
+  async function finish() {
+    cancelAnimationFrame(raf);
+    const { li, kind, owner } = d;
+    const ul = li.parentElement;
+    li.style.transform = '';
+    li.classList.remove('dragging');
+    document.body.classList.remove('is-dragging');
+    d = null; ui.dragging = false;
+    setTimeout(() => { suppressClick = false; }, 450);   // komt er geen tik na het loslaten, dan de volgende niet tegenhouden
+    await saveOrder(li.dataset.id, ul, kind, owner);
+    if (ui.renderLater) ui.renderLater = false;
+    render();
+  }
+
+  function cancel() { clearTimeout(timer); timer = null; start = null; }
+
+  function down(e) {
+    if (d) return;
+    suppressClick = false;   // nieuwe aanraking: een tik mag weer
+    if (e.button !== undefined && e.button !== 0 && !e.touches) return;
+    const li = e.target.closest('ul[data-drop] > li[data-id]');
+    if (!li || e.target.closest('.icon-btn')) return;
+    const p = point(e);
+    start = { x: p.clientX, y: p.clientY };
+    clearTimeout(timer);
+    timer = setTimeout(() => { timer = null; if (start) begin(li); }, HOLD);
+  }
+  function move(e) {
+    if (!start) return;
+    const p = point(e);
+    if (!d) {
+      if (Math.abs(p.clientX - start.x) > MOVE_CANCEL || Math.abs(p.clientY - start.y) > MOVE_CANCEL) cancel();
+      return;
+    }
+    e.preventDefault();   // tijdens het slepen niet scrollen
+    d.y = p.clientY;
+    place();
+  }
+  function up() {
+    if (d) finish();
+    cancel();
+  }
+
+  addEventListener('touchstart', down, { passive: true });
+  addEventListener('touchmove', move, { passive: false });
+  addEventListener('touchend', up);
+  addEventListener('touchcancel', up);
+  addEventListener('mousedown', e => { if (!e.sourceCapabilities?.firesTouchEvents) down(e); });
+  addEventListener('mousemove', e => { if (start && !('ontouchstart' in window && e.sourceCapabilities?.firesTouchEvents)) move(e); });
+  addEventListener('mouseup', up);
+  // geen menu of tekstselectie bij vasthouden, en geen tik na het slepen
+  addEventListener('contextmenu', e => { if (e.target.closest('ul[data-drop]')) e.preventDefault(); });
+  addEventListener('click', e => { if (suppressClick) { suppressClick = false; e.stopPropagation(); e.preventDefault(); } }, true);
+
+  return { active: () => !!d };
+})();
+
+// Nieuwe volgorde (en eventueel nieuwe categorie of nieuw moment) bewaren. Regels die nu verborgen zijn
+// (afgevinkt, ander filter) houden hun plek ten opzichte van de rest.
+async function saveOrder(id, ul, kind, owner) {
+  const rec = Store.get(id);
+  if (!rec) return;
+  const field = kind === 'tripItem' || kind === 'item' ? 'category' : 'phase';
+  const group = ul.dataset.group;
+  const known = new Set(categories().map(c => c.id));
+  const inGroup = r => field === 'category' && group === '_overig' ? !known.has(r.category) : r[field] === group;
+  const all = kind === 'tripItem' ? tripItems(owner) : kind === 'tripTask' ? tripTasks(owner) : kind === 'item' ? tplItems(owner) : tplTasks(owner);
+  const sortKey = kind === 'tripItem' ? (a, b) => byOrder(a, b) || personOrder(a) - personOrder(b) : byOrder;
+  const list = all.filter(r => r.id !== id && inGroup(r)).sort(sortKey);
+  const shown = [...ul.querySelectorAll(':scope > li[data-id]')].map(li => li.dataset.id);
+  const at = shown.indexOf(id);
+  const prev = shown[at - 1], next = shown[at + 1];
+  let pos = list.length;
+  if (prev && list.some(r => r.id === prev)) pos = list.findIndex(r => r.id === prev) + 1;
+  else if (next && list.some(r => r.id === next)) pos = list.findIndex(r => r.id === next);
+  const moved = { ...rec };
+  if (!(field === 'category' && group === '_overig')) moved[field] = group;
+  list.splice(pos, 0, moved);
+  const recs = list.map((r, i) => ({ ...r, order: i })).filter((r, i) => r.id === id ? (rec.order !== i || rec[field] !== r[field]) : Store.get(r.id).order !== i);
+  if (recs.length) await Store.save(recs);
+}
 
 /* ---------- Starten ---------- */
 

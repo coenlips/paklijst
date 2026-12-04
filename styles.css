@@ -426,3 +426,10 @@ form:has(input[name="mode"][value="over"]:checked) .totpl-new { display: none; }
 .choice small { display: block; margin-top: 3px; font-size: 13px; font-weight: 400; color: var(--muted); line-height: 1.35; }
 .choice:has(input:checked) > span { border-color: var(--green); background: var(--green-soft); }
 form:not(:has(input[name="fromMode"][value="trip"]:checked)) .from-trip { display: none; }
+
+/* Slepen om de volgorde te veranderen */
+ul[data-drop] > li[data-id] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+li.dragging { pointer-events: none; position: relative; z-index: 30; background: var(--card); box-shadow: 0 10px 28px rgba(0, 0, 0, .22); border-radius: 12px; border-bottom-color: transparent; }
+li.dragging .check { transform: scale(1.02); }
+body.is-dragging { -webkit-user-select: none; user-select: none; }
+body.is-dragging .group { overflow: visible; }

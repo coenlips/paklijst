@@ -646,6 +646,74 @@ test('reis opslaan als nieuwe standaardlijst of een bestaande overschrijven', as
   expect(errors).toEqual([]);
 });
 
+// Vasthouden en slepen met een vinger, van de ene regel naar boven/onder een andere regel
+async function dragRow(page, from, to, where = 'below') {
+  await expect(page.locator('.sheet-wrap')).toHaveCount(0);   // eerst een venster dat nog sluit laten verdwijnen
+  const a = await page.locator(from).first().boundingBox();
+  const b = await page.locator(to).first().boundingBox();
+  const x = a.x + 60, y0 = a.y + a.height / 2, y1 = where === 'below' ? b.y + b.height * 0.8 : b.y + b.height * 0.2;
+  await page.evaluate(({ x, y }) => {
+    const el = document.elementFromPoint(x, y);
+    window.__dragEl = el;
+    const t = new Touch({ identifier: 1, target: el, clientX: x, clientY: y });
+    el.dispatchEvent(new TouchEvent('touchstart', { touches: [t], changedTouches: [t], bubbles: true, cancelable: true }));
+  }, { x, y: y0 });
+  await page.waitForTimeout(500);
+  for (let k = 1; k <= 8; k++) {
+    const y = y0 + (y1 - y0) * k / 8;
+    await page.evaluate(({ x, y }) => {
+      const t = new Touch({ identifier: 1, target: window.__dragEl, clientX: x, clientY: y });
+      window.__dragEl.dispatchEvent(new TouchEvent('touchmove', { touches: [t], changedTouches: [t], bubbles: true, cancelable: true }));
+    }, { x, y });
+    await page.waitForTimeout(30);
+  }
+  await page.evaluate(({ x, y }) => {
+    const t = new Touch({ identifier: 1, target: window.__dragEl, clientX: x, clientY: y });
+    window.__dragEl.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [t], bubbles: true, cancelable: true }));
+  }, { x, y: y1 });
+  await page.waitForTimeout(300);
+}
+
+test('volgorde veranderen door te slepen (reis en standaardlijst)', async ({ page }) => {
+  const errors = await openApp(page);
+  await newTrip(page);
+  const names = sel => page.locator(sel).allTextContents();
+  const firstGroup = '.group:has(.gname:text-is("Vouwwagen")) .row .name';
+  const before = await names(firstGroup);
+  // Kuipzeil (5e) boven Disselslot (1e) slepen
+  await dragRow(page, '.row:has-text("Kuipzeil")', '.row:has-text("Disselslot")', 'above');
+  const after = await names(firstGroup);
+  expect(after[0]).toBe('Kuipzeil');
+  expect(after.length).toBe(before.length);
+  // niet afgevinkt door het vasthouden
+  await expect(page.locator('.row.checked')).toHaveCount(0);
+  // blijft bewaard
+  await page.reload();
+  await expect(page.locator(firstGroup).first()).toHaveText('Kuipzeil');
+  // naar een ander blok: wordt een andere categorie
+  const other = await page.locator('.group .gname').nth(1).textContent();
+  // laatste regel van het eerste blok naar de eerste regel van het tweede blok (allebei in beeld)
+  const lastName = (await names(firstGroup)).pop();
+  const target = `.group:has(.gname:text-is("${other.trim()}")) .row >> nth=0`;
+  await page.locator(target).evaluate(el => el.scrollIntoView({ block: 'center' }));
+  await page.waitForTimeout(300);
+  await dragRow(page, `.row:has-text("${lastName}")`, target, 'below');
+  expect(await page.evaluate(n => { const t = Store.list('trip')[0]; const r = tripItems(t.id).find(i => i.name === n); return categories().find(c => c.id === r.category).name; }, lastName)).toBe(other.trim());
+  // gewone tik werkt daarna nog
+  await page.click('.row:has-text("Disselslot") .check');
+  await expect(page.locator('.row.checked')).toHaveCount(1);
+
+  // standaardlijst
+  await page.goto('/#/lijst/tpl-std');
+  await page.locator('.row.plain:has-text("Kuipzeil")').first().evaluate(el => el.scrollIntoView({ block: 'center' }));
+  await page.waitForTimeout(300);
+  await dragRow(page, '.row.plain:has-text("Kuipzeil")', '.row.plain:has-text("Disselslot")', 'above');
+  const tpl = await names('.group:has(.gname:text-is("Vouwwagen")) .row.plain .name');
+  expect(tpl[0]).toBe('Kuipzeil');
+  await expect(page.locator('.sheet-wrap')).toHaveCount(0);   // geen wijzig-venster geopend
+  expect(errors).toEqual([]);
+});
+
 test('service worker: alle bestanden bestaan', async ({ page, request }) => {
   await page.goto('/');
   const files = await page.evaluate(async () => {
