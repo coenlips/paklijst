@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.18.1';
+const APP_VERSION = '1.18.2';
 
 /* ---------- Hulpjes ---------- */
 
@@ -326,6 +326,7 @@ function render() {
   const caret = focused && document.activeElement.selectionStart;
   view.innerHTML = html;
   view.dataset.view = r.name + (r.sub ? '-' + r.sub : '');
+  $$('.fb-chips', view).forEach(chipFade);
   // knop 'alles in- of uitklappen': laat zien wat een tik doet
   const heads = $$('.group-head[data-act="collapse"]', view);
   const allClosed = heads.length > 0 && heads.every(h => h.getAttribute('aria-expanded') === 'false');
@@ -498,6 +499,14 @@ function filterBar(all, travellers, field, count) {
     </div>` : ''}
   </div>`;
 }
+
+// Namenrij in de filterbalk: alleen vervagen aan de kant waar nog meer staat
+function chipFade(el) {
+  el.classList.toggle('more-left', el.scrollLeft > 2);
+  el.classList.toggle('more-right', el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
+}
+document.addEventListener('scroll', e => { if (e.target.classList?.contains('fb-chips')) chipFade(e.target); }, { capture: true, passive: true });
+addEventListener('resize', () => $$('.fb-chips').forEach(chipFade));
 
 let lastY = scrollY;
 addEventListener('scroll', () => {

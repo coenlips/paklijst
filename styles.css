@@ -305,7 +305,10 @@ form:has(input[name="perPerson"]:checked) .who-fields .per-person-note { display
 .fb-toggle i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .2s; }
 .fb-toggle.on i { background: var(--green); }
 .fb-toggle.on i::after { transform: translateX(16px); }
-.fb-chips { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 6px, #000 calc(100% - 18px), transparent); mask-image: linear-gradient(90deg, transparent 0, #000 6px, #000 calc(100% - 18px), transparent); padding-right: 16px; }
+.fb-chips { --fl: 0px; --fr: 0px; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 var(--fl), #000 calc(100% - var(--fr)), transparent); mask-image: linear-gradient(90deg, transparent 0, #000 var(--fl), #000 calc(100% - var(--fr)), transparent); }
+/* Vervagen alleen aan de kant waar nog meer namen staan */
+.fb-chips.more-left { --fl: 14px; }
+.fb-chips.more-right { --fr: 14px; }
 
 /* Voortgang onder de titel */
 :root { --hdr: 56px; }
