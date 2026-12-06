@@ -436,3 +436,33 @@ body.is-dragging .group { overflow: visible; }
 
 /* Nieuwe reis: alleen tonen wat bij de gekozen manier hoort */
 form:has(input[name="fromMode"][value="trip"]:checked) .from-base { display: none; }
+
+/* Data kiezen: kalender met vertrek en terug */
+.range-field { margin: 14px 0 6px; border: 1.5px solid var(--line); border-radius: 16px; background: var(--bg); overflow: hidden; }
+.range-sum { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: none; padding: 12px 14px; text-align: left; color: var(--ink); font: inherit; }
+.range-sum > span { flex: 1; min-width: 0; padding: 4px 8px; border-radius: 10px; }
+.range-sum i { font-style: normal; color: var(--muted); }
+.range-sum small { display: block; font-size: 12px; font-weight: 650; color: var(--muted); }
+.range-sum b { display: block; font-size: 15px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.range-field.open .range-sum > span.active { background: var(--green-soft); }
+.range-field.open .range-sum > span.active small { color: var(--green); }
+.range-cal { display: none; border-top: 1px solid var(--line); }
+.range-field.open .range-cal { display: block; }
+.cal-week, .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.cal-week { padding: 8px 8px 6px; border-bottom: 1px solid var(--line); }
+.cal-week span { text-align: center; font-size: 12px; color: var(--muted); }
+.cal-scroll { max-height: 330px; overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 8px; -webkit-overflow-scrolling: touch; }
+.cal-month h4 { margin: 14px 6px 6px; font-size: 14px; font-weight: 700; color: var(--ink); }
+.cal-month h4::first-letter { text-transform: uppercase; }
+.cal-day { position: relative; height: 44px; border: 0; background: none; padding: 0; font: inherit; font-size: 15px; color: var(--ink); display: grid; place-items: center; }
+.cal-day span { position: relative; z-index: 1; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; }
+.cal-day.is-past { color: var(--muted); opacity: .45; text-decoration: line-through; }
+.cal-day.is-today span::after { content: ''; position: absolute; bottom: 4px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: currentColor; opacity: .6; }
+.cal-day.is-in::before, .cal-day.ranged.is-start::before, .cal-day.ranged.is-end::before { content: ''; position: absolute; top: 3px; bottom: 3px; left: 0; right: 0; background: var(--green-soft); }
+.cal-day.ranged.is-start::before { left: 50%; }
+.cal-day.ranged.is-end::before { right: 50%; }
+.cal-day.is-start span, .cal-day.is-end span { background: var(--green); color: #fff; font-weight: 700; }
+.cal-day:not(:disabled):active span { background: var(--green-soft); }
+.cal-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--line); }
+.cal-info { font-size: 13px; color: var(--muted); }
+.cal-clear { border: 0; background: var(--card); color: var(--green); font: inherit; font-size: 14px; font-weight: 650; padding: 7px 12px; border-radius: 999px; box-shadow: 0 1px 4px rgba(0, 0, 0, .12); }

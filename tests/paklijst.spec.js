@@ -726,3 +726,31 @@ test('service worker: alle bestanden bestaan', async ({ page, request }) => {
   });
   for (const f of files) expect((await request.get('/' + f.replace(/^\.\//, ''))).status(), f).toBe(200);
 });
+
+test('data kiezen in de kalender: vertrek en dan terug', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.click('#addBtn');
+  const cal = page.locator('.sheet .range-field');
+  await expect(cal).toHaveClass(/open/);
+  const d = n => { const x = new Date(); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+  await expect(cal.locator(`[data-day="${d(-1)}"]`)).toBeDisabled();
+  await cal.locator(`[data-day="${d(10)}"]`).click();
+  await expect(cal.locator('.cal-info')).toContainText('terugkomen');
+  await cal.locator(`[data-day="${d(13)}"]`).click();
+  await expect(cal.locator('.cal-info')).toContainText('4 dagen · 3 nachten');
+  await expect(cal.locator('.is-in')).toHaveCount(2);
+  await page.screenshot({ path: 'test-results/kalender.png' });
+  await page.click('.sheet .link.strong');
+  await expect(page).toHaveURL(/#\/reis\//);
+  const t = await page.evaluate(() => Store.list('trip')[0]);
+  expect([t.start, t.end]).toEqual([d(10), d(13)]);
+  // wijzigen: dicht, met de data zichtbaar
+  await page.click('[data-act="trip-menu"]');
+  await page.click('.sheet [data-m="edit"]');
+  await expect(page.locator('.sheet .range-field')).not.toHaveClass(/open/);
+  await expect(page.locator('.sheet .range-sum')).toContainText('Terug');
+  await page.click('.sheet .range-sum');
+  await expect(page.locator('.sheet .cal-day.is-end')).toBeVisible();
+  await page.screenshot({ path: 'test-results/kalender-wijzig.png' });
+  expect(errors).toEqual([]);
+});

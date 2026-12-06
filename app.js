@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.19.1';
+const APP_VERSION = '1.20.0';
 
 /* ---------- Hulpjes ---------- */
 
@@ -813,7 +813,7 @@ function tripForm(trip) {
   const selT = trip ? tripTemplates(trip) : lastT.length ? lastT : tpls.slice(0, 1).map(t => t.id);
   return `
     <label>Naam<input name="name" required value="${esc(trip ? trip.name : `Zomervakantie ${today().getMonth() > 8 ? today().getFullYear() + 1 : today().getFullYear()}`)}"></label>
-    <div class="two"><label>Vertrek<input type="date" name="start" value="${esc(trip?.start || '')}"></label><label>Terug<input type="date" name="end" value="${esc(trip?.end || '')}"></label></div>
+    ${rangeField(trip)}
     <label>Weer</label>${radios('weather', Object.entries(WEATHER).map(([k, w]) => [k, `${w.icon} ${w.name}`]), trip?.weather || 'warm')}
     <label>Wie gaan er mee?</label>
     ${ps.length ? `<div class="chips wrap">${ps.map(p => `<label class="chip check-chip" style="--pc:${personColor(p)}"><input type="checkbox" name="people" value="${p.id}"${sel.includes(p.id) ? ' checked' : ''}><span>${esc(p.emoji || '🙂')} ${esc(p.name)}</span></label>`).join('')}</div>`
@@ -832,8 +832,90 @@ function tripForm(trip) {
       <p class="muted small">Nog kopen of doen komt vers uit de standaardlijsten van die reis.</p></div>`}`;
 }
 
+/* ----- Data kiezen: één kalender, tik op vertrek en dan op terug ----- */
+
+const isoDate = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const fmtLong = s => { const d = parseDate(s); return d ? d.toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }) : ''; };
+
+function rangeField(trip) {
+  const s = trip?.start || '', e = trip?.end || '';
+  return `<div class="range-field${trip && s ? '' : ' open'}" data-min="${trip ? '' : isoDate(today())}">
+    <input type="hidden" name="start" value="${esc(s)}"><input type="hidden" name="end" value="${esc(e)}">
+    <button type="button" class="range-sum" data-range="toggle">
+      <span data-part="start"><small>Vertrek</small><b></b></span><i>→</i><span data-part="end"><small>Terug</small><b></b></span>
+    </button>
+    <div class="range-cal">
+      <div class="cal-week">${['ma', 'di', 'wo', 'do', 'vr', 'za', 'zo'].map(d => `<span>${d}</span>`).join('')}</div>
+      <div class="cal-scroll"></div>
+      <div class="cal-foot"><span class="cal-info"></span><button type="button" class="cal-clear" data-range="clear">Datum wissen</button></div>
+    </div>
+  </div>`;
+}
+
+function rangeInit(form) {
+  const el = $('.range-field', form);
+  if (!el) return;
+  const inS = $('input[name="start"]', el), inE = $('input[name="end"]', el), box = $('.cal-scroll', el);
+  const min = el.dataset.min;
+  const first = parseDate(inS.value) || today();
+  const from = new Date(Math.min(first, today()));
+  from.setDate(1);
+
+  function draw() {
+    const s = inS.value, e = inE.value;
+    let html = '';
+    for (let m = 0; m < 18; m++) {
+      const d0 = new Date(from.getFullYear(), from.getMonth() + m, 1);
+      const days = new Date(d0.getFullYear(), d0.getMonth() + 1, 0).getDate();
+      html += `<section class="cal-month" data-month="${isoDate(d0).slice(0, 7)}"><h4>${d0.toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' })}</h4><div class="cal-grid">`;
+      html += '<span></span>'.repeat((d0.getDay() + 6) % 7);
+      for (let n = 1; n <= days; n++) {
+        const iso = isoDate(new Date(d0.getFullYear(), d0.getMonth(), n));
+        const cls = [iso === s && 'is-start', iso === e && 'is-end', s && e && iso > s && iso < e && 'is-in', s && e && s !== e && 'ranged',
+          iso === isoDate(today()) && 'is-today', min && iso < min && 'is-past'].filter(Boolean).join(' ');
+        html += `<button type="button" class="cal-day ${cls}" data-day="${iso}"${min && iso < min ? ' disabled' : ''}><span>${n}</span></button>`;
+      }
+      html += '</div></section>';
+    }
+    box.innerHTML = html;
+    $('[data-part="start"] b', el).textContent = s ? fmtLong(s) : 'Kies een dag';
+    $('[data-part="end"] b', el).textContent = e ? fmtLong(e) : s ? 'Kies een dag' : '—';
+    $('[data-part="start"]', el).classList.toggle('active', !s || !!e);
+    $('[data-part="end"]', el).classList.toggle('active', !!s && !e);
+    const n = s && e ? Math.round((parseDate(e) - parseDate(s)) / DAY) : 0;
+    $('.cal-info', el).textContent = !s ? 'Tik op de dag van vertrek' : !e ? 'Tik nu op de dag dat jullie terugkomen'
+      : `${plural(n + 1, 'dag', 'dagen')}${n ? ' · ' + plural(n, 'nacht', 'nachten') : ''}`;
+    $('.cal-clear', el).hidden = !s;
+  }
+  function scrollToMonth() {
+    const key = (inS.value || isoDate(today())).slice(0, 7);
+    const sec = $(`[data-month="${key}"]`, box);
+    if (sec) box.scrollTop = sec.offsetTop - box.offsetTop;
+  }
+
+  el.addEventListener('click', ev => {
+    const day = ev.target.closest('[data-day]');
+    const act = ev.target.closest('[data-range]')?.dataset.range;
+    if (day) {
+      const d = day.dataset.day, s = inS.value, e = inE.value;
+      if (!s || e || d < s) { inS.value = d; inE.value = ''; }
+      else { inE.value = d; setTimeout(() => el.classList.remove('open'), 450); }
+      const top = box.scrollTop;
+      draw();
+      box.scrollTop = top;
+    } else if (act === 'clear') {
+      inS.value = ''; inE.value = ''; draw();
+    } else if (act === 'toggle') {
+      el.classList.toggle('open');
+      if (el.classList.contains('open')) scrollToMonth();
+    }
+  });
+  draw();
+  requestAnimationFrame(scrollToMonth);
+}
+
 function newTrip() {
-  sheet('Nieuwe reis', tripForm(null), {
+  const s = sheet('Nieuwe reis', tripForm(null), {
     submit: 'Maak aan',
     onSubmit: async fd => {
       const from = fd.get('fromMode') === 'trip' ? fd.get('from') : 'base';
@@ -849,6 +931,7 @@ function newTrip() {
       location.hash = `#/reis/${trip.id}`;
     },
   });
+  rangeInit(s.form);
 }
 
 function editTrip(trip) {
@@ -874,6 +957,7 @@ function editTrip(trip) {
       await Store.save([next, ...repack, ...added]);
     },
   });
+  rangeInit(s.form);
   s.onDanger(async () => {
     if (!confirm(`"${trip.name}" en de hele lijst verwijderen?`)) return false;
     await Store.remove([trip, ...tripItems(trip.id), ...tripTasks(trip.id)]);
