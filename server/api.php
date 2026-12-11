@@ -45,6 +45,7 @@ header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: no-referrer');
 header('X-Frame-Options: DENY');
+header_remove('X-Powered-By');   // niet vertellen welke PHP-versie er draait
 
 /* ---------- Hulpfuncties ---------- */
 

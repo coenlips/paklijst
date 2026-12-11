@@ -14,7 +14,7 @@ De app zelf gebruikt geen onderdelen van anderen. Hij laadt niets van een CDN of
 
 De server (`server/api.php`) is gewone PHP zonder onderdelen van anderen. Wel belangrijk:
 
-- **PHP-versie bij Webreus.** Kijk in het controlepaneel welke versie draait. PHP 8.2 krijgt na 31 december 2026 geen beveiligingsupdates meer. Kies PHP 8.3 of 8.4.
+- **PHP-versie bij Webreus:** 8.6 (gecontroleerd op 11 december 2026). Kijk elke maand of die nog beveiligingsupdates krijgt.
 - **MySQL/MariaDB** wordt door Webreus bijgehouden.
 
 ## Wat er al goed geregeld is
@@ -37,7 +37,7 @@ De server (`server/api.php`) is gewone PHP zonder onderdelen van anderen. Wel be
 2. **Content-Security-Policy** in `index.html`. De browser voert alleen scripts van de eigen site uit, en de app mag alleen praten met de eigen site, de sync-server (`coenlips.nl`) en Ricetta (`api.ricetta-app.nl`). Komt er ooit toch iets kwaads in een naam terecht, dan wordt het niet uitgevoerd. Er zijn geen inline scripts, dus er hoeven geen vingerafdrukken in. **Verhuist de sync-server of Ricetta, pas dan ook `connect-src` in `index.html` aan.** Een test controleert dat de adressen uit `config.js` erin staan.
 3. **Alleen de app online.** Voorheen zette de publicatie de hele repo op paklijst.coenlips.nl, ook `server/api.php`, `tests/` en de README. Nu alleen de bestanden die de app nodig heeft (zie `.github/workflows/pages.yml`).
 4. **Gegevens van de server worden gecontroleerd.** Een id mag alleen letters, cijfers en `- _ . :` bevatten (een id komt in de html terecht), en een record moet een gewoon object zijn. Dat geldt in de app (sync en back-up terugzetten) en op de server. Een kleur van een reiziger moet een echte `#kleurcode` zijn.
-5. **Extra headers op de API:** `nosniff`, `no-referrer` en `X-Frame-Options: DENY`.
+5. **Extra headers op de API:** `nosniff`, `no-referrer` en `X-Frame-Options: DENY`. De API vertelt ook niet meer welke PHP-versie er draait (`X-Powered-By` weg).
 6. **Foutmeldingen:** details van een serverfout (bijvoorbeeld van de database) gaan naar het foutenlog van de hosting, niet meer naar de app. PHP-meldingen komen nooit in het antwoord.
 
 ## Kleine punten om te onthouden
