@@ -81,10 +81,12 @@ const Sync = (() => {
       const d = await api('changes', null, { query: `&since=${seq}` });
       const pending = new Set(read(LS.dirty, []));
       for (const row of d.rows) {
+        if (typeof row.id !== 'string' || !/^[A-Za-z0-9_.:-]{1,64}$/.test(row.id)) continue;   // vreemd id: overslaan
+        if (!row.deleted && (!row.data || typeof row.data !== 'object' || Array.isArray(row.data))) continue;
         if (pending.has(row.id)) continue;   // eigen nieuwere wijziging gaat zo mee
         const local = await DB.get(row.id);
         if (local && (local.updatedAt || 0) > row.updated_at) continue;
-        const rec = row.deleted ? { ...(local || {}), id: row.id, deleted: true, updatedAt: row.updated_at } : { ...row.data, updatedAt: row.updated_at };
+        const rec = row.deleted ? { ...(local || {}), id: row.id, deleted: true, updatedAt: row.updated_at } : { ...row.data, id: row.id, updatedAt: row.updated_at };
         changed.push(rec);
       }
       seq = d.seq;

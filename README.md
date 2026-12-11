@@ -80,6 +80,10 @@ reizen maken, afvinken, filteren, toevoegen, checklists, overstap vanaf versie 1
 
 Zelf draaien: `cd tests && npm install && npx playwright install chromium && npm test`
 
+## Veiligheid
+
+Zie [VEILIGHEID.md](VEILIGHEID.md): wat er geregeld is, wat bij de laatste controle is verbeterd en wat je elke maand nakijkt.
+
 ## Copyright
 
 © 2026 Coen Lips. Alle rechten voorbehouden. Zie [LICENSE](LICENSE).

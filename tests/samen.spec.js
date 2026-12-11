@@ -29,8 +29,8 @@ function fakeServer() {
 
 async function phone(browser, server) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  await ctx.route('https://sync.test/**', server);
-  await ctx.addInitScript(() => localStorage.setItem('paklijst-sync-config-override', JSON.stringify({ api: 'https://sync.test/api.php' })));
+  await ctx.route('https://coenlips.nl/api_paklijst/**', server);
+  await ctx.addInitScript(() => localStorage.setItem('paklijst-sync-config-override', JSON.stringify({ api: 'https://coenlips.nl/api_paklijst/api.php' })));
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -86,8 +86,8 @@ test('wat de ene telefoon afvinkt, ziet de andere', async ({ browser }) => {
 
 test('verkeerd wachtwoord geeft een melding', async ({ browser }) => {
   const ctx = await browser.newContext();
-  await ctx.route('https://sync.test/**', fakeServer());
-  await ctx.addInitScript(() => localStorage.setItem('paklijst-sync-config-override', JSON.stringify({ api: 'https://sync.test/api.php' })));
+  await ctx.route('https://coenlips.nl/api_paklijst/**', fakeServer());
+  await ctx.addInitScript(() => localStorage.setItem('paklijst-sync-config-override', JSON.stringify({ api: 'https://coenlips.nl/api_paklijst/api.php' })));
   const page = await ctx.newPage();
   await page.goto('/#/instellingen');
   await page.fill('#loginForm input', 'fout');

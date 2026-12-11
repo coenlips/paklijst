@@ -3,13 +3,15 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.20.0';
+const APP_VERSION = '1.20.1';
 
 /* ---------- Hulpjes ---------- */
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Een id komt in html-attributen terecht: alleen letters, cijfers en - _ . :
+const validId = id => typeof id === 'string' && /^[A-Za-z0-9_.:-]{1,64}$/.test(id);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const ls = {
   get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
@@ -162,7 +164,7 @@ const tplItems = id => Store.list('item', i => tplOf(i) === id);
 const tplTasks = id => Store.list('task', t => tplOf(t) === id);
 const tripTemplates = t => (t.templates || [STD]).filter(id => Store.get(id));
 const people = () => Store.list('person').sort(byOrder);
-const personColor = p => p.color || COLORS[(p.order || 0) % COLORS.length];
+const personColor = p => /^#[0-9a-f]{3,8}$/i.test(p.color || '') ? p.color : COLORS[(p.order || 0) % COLORS.length];
 const me = () => Store.get(ls.get('paklijst-me', null));
 const tripItems = id => Store.list('tripItem', r => r.tripId === id);
 const tripTasks = id => Store.list('tripTask', r => r.tripId === id);
@@ -458,7 +460,7 @@ function viewTripItems(trip) {
     const closed = !q && ui.collapsed.has(key);
     html += `<section class="group${cp.done === cp.total ? ' complete' : ''}">
       <button class="group-head" data-act="collapse" data-v="${esc(key)}" aria-expanded="${!closed}">
-        <span class="gicon">${c.icon || '📦'}</span><span class="gname">${esc(c.name)}</span>
+        <span class="gicon">${esc(c.icon || '📦')}</span><span class="gname">${esc(c.name)}</span>
         <span class="gcount">${cp.done === cp.total ? ICON.check : `${cp.done}/${cp.total}`}</span><span class="chev${closed ? '' : ' open'}">${ICON.chevron}</span>
       </button>
       ${closed ? '' : rows.length ? `<ul class="rows"${q ? '' : ` data-drop="tripItem" data-owner="${trip.id}" data-group="${esc(c.id)}"`}>${rows.map(itemRow).join('')}</ul>` : `<p class="muted small pad">Alles ingepakt.</p>`}
@@ -635,7 +637,7 @@ function viewBase(tpl) {
     if (!list.length && (q || c.id === '_overig')) continue;
     const key = tpl.id + 'base' + c.id, closed = !q && ui.collapsed.has(key);
     html += `<section class="group">
-      <button class="group-head" data-act="collapse" data-v="${key}" aria-expanded="${!closed}"><span class="gicon">${c.icon || '📦'}</span><span class="gname">${esc(c.name)}</span><span class="gcount">${list.length}</span><span class="chev${closed ? '' : ' open'}">${ICON.chevron}</span></button>
+      <button class="group-head" data-act="collapse" data-v="${key}" aria-expanded="${!closed}"><span class="gicon">${esc(c.icon || '📦')}</span><span class="gname">${esc(c.name)}</span><span class="gcount">${list.length}</span><span class="chev${closed ? '' : ' open'}">${ICON.chevron}</span></button>
       ${closed ? '' : `<ul class="rows"${q ? '' : ` data-drop="item" data-owner="${tpl.id}" data-group="${esc(c.id)}"`}>${list.map(i => `<li data-id="${i.id}" class="row plain${ui.assign && !i.perPerson && (af === 'owner' ? ownersOf(i).includes(ui.assign) : i.packer === ui.assign) ? ' assigned' : ''}"><button class="check" data-act="${ui.assign ? 'assign-item' : 'edit-item'}" data-id="${i.id}"><span class="label"><span class="name">${qtyText(i)}${esc(i.name)}</span>
         <span class="meta">${i.perPerson ? '<span class="tag">👤 per persoon</span>' : tplWho(i)}${stayTag(i)}${i.weather ? `<span class="tag">${WEATHER[i.weather].icon} ${i.weather}</span>` : ''}</span></span></button></li>`).join('')}
         ${c.id === '_overig' ? '' : `<li class="row add"><button class="check" data-act="new-item" data-v="${c.id}"><span class="label muted">+ Toevoegen aan ${esc(c.name)}</span></button></li>`}</ul>`}
@@ -1461,7 +1463,7 @@ async function importData(file) {
     const data = JSON.parse(await file.text());
     if (data.app !== 'paklijst' || !Array.isArray(data.records)) throw new Error();
     if (!confirm(`Back-up van ${new Date(data.exported).toLocaleDateString('nl-NL')} terugzetten? Wat in de back-up staat, vervangt wat hier staat.`)) return;
-    await Store.save(data.records.filter(r => r && r.id && r.type));
+    await Store.save(data.records.filter(r => r && typeof r === 'object' && validId(r.id) && typeof r.type === 'string'));
     toast('Back-up teruggezet.');
   } catch {
     toast('Dit is geen back-up van de paklijst.');

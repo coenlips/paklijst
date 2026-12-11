@@ -754,3 +754,28 @@ test('data kiezen in de kalender: vertrek en dan terug', async ({ page }) => {
   await page.screenshot({ path: 'test-results/kalender-wijzig.png' });
   expect(errors).toEqual([]);
 });
+
+test('veiligheid: html in namen en pictogrammen wordt tekst, CSP laat de servers uit config.js toe', async ({ page }) => {
+  const errors = await openApp(page);
+  // Content-Security-Policy staat erin en noemt de sync-server en Ricetta
+  const csp = await page.getAttribute('meta[http-equiv="Content-Security-Policy"]', 'content');
+  const hosts = await page.evaluate(() => [SYNC_CONFIG.api, SYNC_CONFIG.ricetta].filter(Boolean).map(u => new URL(u).origin));
+  const connect = csp.split(';').find(d => d.trim().startsWith('connect-src'));
+  for (const h of hosts) expect(connect).toContain(h);
+  expect(csp).toMatch(/script-src 'self';/);
+  // een categorie en een reiziger met html erin (zoals iemand die via de server zou kunnen sturen)
+  await page.evaluate(async () => {
+    const cat = Store.list('category')[0];
+    await Store.save([{ ...cat, icon: '<img src=x id=boef1>', name: '<b id=boef2>Vet</b>' },
+      { id: 'p-boef', type: 'person', name: '<img src=x id=boef3>', emoji: '🙂', color: 'red;background:url(x)', order: 0 }]);
+  });
+  await page.click('.tabbar [data-tab="lijsten"]');
+  await page.click('.tpl-card');
+  await expect(page.locator('#view')).toContainText('<img src=x id=boef1>');
+  await page.goto('/#/instellingen');
+  await expect(page.locator('#view')).toContainText('<img src=x id=boef3>');
+  await expect(page.locator('#boef1, #boef2, #boef3')).toHaveCount(0);
+  const styles = await page.evaluate(() => [...document.querySelectorAll('[style*="--pc"]')].map(e => e.getAttribute('style')).join(' '));
+  expect(styles).not.toContain('url(');
+  expect(errors).toEqual([]);
+});

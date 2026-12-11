@@ -21,9 +21,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      # Alleen de bestanden van de app online zetten: niet server/, tests/, README of LEESMIJ
+      - run: |
+          mkdir _site
+          cp index.html styles.css app.js db.js config.js defaults.js sync.js sw.js manifest.webmanifest CNAME .nojekyll _site/
+          cp -r icons _site/
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: _site
 
   # Stap 2: het pakket publiceren (in een aparte job, zoals GitHub aanraadt)
   deploy:

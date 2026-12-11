@@ -6,6 +6,18 @@
 
 declare(strict_types=1);
 
+// Foutdetails (bijvoorbeeld van de database) alleen in het foutenlog van de hosting, nooit in het antwoord.
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
+set_exception_handler(function (Throwable $e): void {
+    error_log('paklijst api: ' . $e->getMessage() . ' in ' . basename($e->getFile()) . ':' . $e->getLine());
+    if (!headers_sent()) {
+        http_response_code(500);
+        header('Content-Type: application/json; charset=utf-8');
+    }
+    echo json_encode(['error' => 'Serverfout. Probeer het later opnieuw.']);
+});
+
 $config = __DIR__ . '/config.php';
 if (!is_file($config)) fail(500, 'config.php ontbreekt op de server.');
 try {
@@ -30,6 +42,9 @@ if (in_array($origin, ALLOWED_ORIGINS, true)) {
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') { http_response_code(204); exit; }
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
+header('X-Content-Type-Options: nosniff');
+header('Referrer-Policy: no-referrer');
+header('X-Frame-Options: DENY');
 
 /* ---------- Hulpfuncties ---------- */
 
@@ -57,6 +72,7 @@ function db(): PDO {
             [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]
         );
     } catch (PDOException $e) {
+        error_log('paklijst api: database: ' . $e->getMessage());
         fail(500, 'Kan geen verbinding maken met de database. Controleer config.php.');
     }
     // De paklijst heeft een eigen database: niet die van Ricetta of een andere app.
@@ -175,9 +191,10 @@ switch ($action) {
             $ins = $pdo->prepare('INSERT INTO paklijst_records (id, data, deleted, updated_at) VALUES (?, ?, ?, ?)');
             foreach ($rows as $r) {
                 $id = (string) ($r['id'] ?? '');
-                if ($id === '' || strlen($id) > 64) continue;
+                if (!preg_match('/^[A-Za-z0-9_.:-]{1,64}$/', $id)) continue;   // zelfde regel als in de app
                 $updated = (int) ($r['updated_at'] ?? 0);
                 $deleted = !empty($r['deleted']);
+                if (!$deleted && !is_array($r['data'] ?? null)) continue;
                 $get->execute([$id]);
                 $cur = $get->fetchColumn();
                 if ($cur !== false && (int) $cur > $updated) continue;   // server heeft een nieuwere versie
@@ -187,6 +204,7 @@ switch ($action) {
             }
             $pdo->commit();
         } catch (Throwable $e) {
+            error_log('paklijst api: opslaan: ' . $e->getMessage());
             if ($pdo->inTransaction()) $pdo->rollBack();
             $pdo->query("SELECT RELEASE_LOCK('paklijst_put')");
             fail(500, 'Opslaan mislukt.');
