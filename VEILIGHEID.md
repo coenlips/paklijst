@@ -1,20 +1,20 @@
 # Veiligheid en onderhoud van de Paklijst
 
-Laatste controle: 11 december 2026 (app 1.20.1)
+Laatste controle: 26 december 2026 (app 1.20.1)
 
 ## Gebruikte onderdelen van anderen
 
 | Onderdeel | Versie in de Paklijst | Nieuwste (dec 2026) | Waar | Licentie | Waarvoor |
 |---|---|---|---|---|---|
-| @playwright/test | 1.63.0 | 1.66.0 | `tests/` | Apache-2.0 | Alleen voor de automatische tests, niet in de app |
+| @playwright/test | 1.66.1 | 1.66.1 | `tests/` | Apache-2.0 | Alleen voor de automatische tests, niet in de app |
 
-`npm audit` op deze versie: geen bekende kwetsbaarheden (11 december 2026).
+`npm audit` op deze versie: geen bekende kwetsbaarheden (26 december 2026).
 
 De app zelf gebruikt geen onderdelen van anderen. Hij laadt niets van een CDN of een andere site, ook geen lettertypes: de app gebruikt de lettertypes van het toestel.
 
 De server (`server/api.php`) is gewone PHP zonder onderdelen van anderen. Wel belangrijk:
 
-- **PHP-versie bij Webreus:** 8.6 (gecontroleerd op 11 december 2026). Kijk elke maand of die nog beveiligingsupdates krijgt.
+- **PHP-versie bij Webreus:** 8.6 (gecontroleerd op 11 december 2026; sinds 12 december 2026 op alle servers). Kijk elke maand of die nog beveiligingsupdates krijgt.
 - **MySQL/MariaDB** wordt door Webreus bijgehouden.
 
 ## Wat er al goed geregeld is
@@ -31,7 +31,12 @@ De server (`server/api.php`) is gewone PHP zonder onderdelen van anderen. Wel be
 - De service worker bewaart alleen bestanden van de eigen site en alleen gewone GET-verzoeken.
 - `noindex`: zoekmachines nemen de app niet op.
 
-## Verbeterd bij deze controle (1.20.1)
+## Verbeterd op 26 december 2026
+
+1. **Testhulpmiddel bijgewerkt:** @playwright/test van 1.63.0 naar 1.66.1. Dat zit alleen in de automatische tests, niet in de app. Alle tests slagen, ook samen afvinken met twee telefoons.
+2. Nagekeken: de app en de server zijn sinds 11 december niet veranderd, er staan geen geheimen in de geschiedenis, en de koppeling met Ricetta staat alleen open voor het postvak (`inbox_add` en `shopping_status`).
+
+## Verbeterd op 11 december 2026 (1.20.1)
 
 1. **Pictogram van een categorie werd niet ge-escaped.** Iemand met het gezinswachtwoord had via een eigen categorie html of een script op alle telefoons kunnen zetten. Dat pictogram wordt nu als gewone tekst getoond. Een test controleert dit.
 2. **Content-Security-Policy** in `index.html`. De browser voert alleen scripts van de eigen site uit, en de app mag alleen praten met de eigen site, de sync-server (`coenlips.nl`) en Ricetta (`api.ricetta-app.nl`). Komt er ooit toch iets kwaads in een naam terecht, dan wordt het niet uitgevoerd. Er zijn geen inline scripts, dus er hoeven geen vingerafdrukken in. **Verhuist de sync-server of Ricetta, pas dan ook `connect-src` in `index.html` aan.** Een test controleert dat de adressen uit `config.js` erin staan.
