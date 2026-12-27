@@ -133,6 +133,7 @@ test('verwijderd op de ene telefoon terwijl de andere het naar Ricetta stuurt: b
   const sent = [];
   let hold = null;
   await a.ctx.route('https://api.ricetta-app.nl/**', async route => {
+    if (route.request().url().includes('shopping_status')) return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"ok":true}' });
     const d = JSON.parse(new URLSearchParams(route.request().postData()).get('data'));
     sent.push(d);
     if (hold && d.items) await hold;

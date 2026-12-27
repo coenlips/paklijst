@@ -31,6 +31,8 @@ const add = (page, name, phase = 'kopen') => page.evaluate(([name, phase]) => {
   return Store.save(rec).then(() => rec.id);
 }, [name, phase]);
 const flush = page => page.evaluate(() => RicettaAuto.flush());
+// het scherm kan zelf net aan het kijken zijn: dan even wachten
+const fromR = async page => { await page.waitForFunction(() => !ricettaBusy); await page.evaluate(() => fromRicetta(Store.get(route().id))); };
 const get = (page, id) => page.evaluate(id => { const r = Store.map.get(id); return { deleted: !!r.deleted, at: !!r.ricettaAt, auto: !!r.ricettaAuto, checked: !!r.checked }; }, id);
 const names = sent => sent.flatMap(s => s.items || []).map(i => i.text);
 
@@ -129,7 +131,7 @@ test('lijstje Vakantie in Ricetta verwijderd: blijft open staan en wordt niet al
   const a = await add(page, 'Muggenspray'), b = await add(page, 'Zonnebrand');
   await flush(page);
   status.dropped = [a]; status.gone = [b];
-  await page.evaluate(() => fromRicetta(Store.get(route().id)));
+  await fromR(page);
   expect(await get(page, a)).toMatchObject({ checked: false, at: false, auto: false });
   expect(await get(page, b)).toMatchObject({ checked: true });
   const n = sent.length;
@@ -174,10 +176,59 @@ test('bij Nog kopen weer uitgevinkt na gekocht via Ricetta: gaat opnieuw', async
   const id = await add(page, 'Zout');
   await flush(page);
   status.checked = [id];
-  await page.evaluate(() => fromRicetta(Store.get(route().id)));
+  await fromR(page);
   expect(await get(page, id)).toMatchObject({ checked: true });
   await page.click('.row:has-text("Zout") .check');
   await expect(page.locator('.row', { hasText: 'Zout' })).not.toHaveClass(/checked/);
   await flush(page);
   expect(sent.length).toBe(2);
+});
+
+test('verwijderen, meteen Herstel en weer verwijderen: blijft niet in Ricetta achter', async ({ page }) => {
+  const { sent } = await open(page);
+  const id = await add(page, 'Vliegenmepper');
+  await flush(page);
+  const del = () => page.click('.row:has-text("Vliegenmepper") [data-act="del-trip-task"]');
+  await del();
+  await page.click('#toast button');   // Herstel, nog voordat het weghalen verstuurd is
+  await expect(page.locator('.row', { hasText: 'Vliegenmepper' })).toHaveCount(1);
+  await del();
+  await flush(page);
+  expect(sent.at(-1).remove).toEqual([id]);
+});
+
+test('verwijderd terwijl het nog onderweg is: gaat daarna vanzelf uit Ricetta', async ({ page }) => {
+  let release, started = 0;
+  const held = new Promise(r => { release = r; });
+  const { sent } = await open(page);
+  // eerste verzoek blijft even hangen, zoals op een traag netwerk
+  await page.route('https://api.ricetta-app.nl/**', async route => { if (route.request().url().includes('inbox_add') && !started++) await held; await route.fallback(); });
+  const id = await add(page, 'Parasol');
+  const sending = flush(page);
+  await expect.poll(() => started).toBe(1);
+  await page.evaluate(id => Store.remove(Store.get(id)), id);
+  release();
+  await sending;
+  await expect.poll(() => sent.some(s => s.remove?.includes(id)), { timeout: 15000 }).toBe(true);
+});
+
+test('eerder aangekomen en in Ricetta al gekocht: hier afvinken, niet opnieuw sturen', async ({ page }) => {
+  const { sent, status } = await open(page);
+  const id = await add(page, 'Zout');
+  status.checked = [id];
+  await flush(page);
+  expect(sent).toEqual([]);
+  expect(await get(page, id)).toMatchObject({ checked: true, at: true });
+});
+
+test('hele blok opnieuw beginnen: wat al gekocht was gaat niet vanzelf opnieuw', async ({ page }) => {
+  const { sent, status } = await open(page);
+  const id = await add(page, 'Zout');
+  await flush(page);
+  status.checked = [id];
+  await fromR(page);
+  await page.evaluate(() => $('[data-act="reset-phase"][data-v="kopen"]').click());
+  await expect.poll(async () => (await get(page, id)).checked).toBe(false);
+  await flush(page);
+  expect(sent.length).toBe(1);
 });

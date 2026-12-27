@@ -1043,7 +1043,7 @@ function tripMenu(trip) {
     if (m === 'share' || m === 'missing') shareTrip(trip, m === 'missing');
     if (m === 'uncheck') {
       if (!confirm('Alles op de paklijst en bij Nog kopen of doen weer uitvinken?')) return;
-      await Store.save([...tripItems(trip.id), ...tripTasks(trip.id)].filter(r => r.checked).map(r => ({ ...r, checked: false, checkedBy: null, ...(r.ricettaDone ? { ricettaDone: false, ricettaAt: null } : {}) })));
+      await Store.save([...tripItems(trip.id), ...tripTasks(trip.id)].filter(r => r.checked).map(r => ({ ...r, checked: false, checkedBy: null, ...(r.ricettaDone ? { ricettaDone: false, ricettaAt: null, ricettaAuto: false } : {}) })));
     }
   });
 }
@@ -1189,6 +1189,7 @@ function editTripTask(t) {
 // Alles gaat naar het lijstje Vakantie in Ricetta. Op een reis:
 //   ricettaAuto = zelf op Nog kopen gezet, dus vanzelf sturen (niet wat bij een nieuwe reis van de standaardlijst komt)
 //   ricettaText = met deze naam en notitie verstuurd; wijzig je die, dan verandert het in Ricetta ook
+//   ricettaAgain = bewust weer nodig (uitgevinkt), dus ook sturen als het in Ricetta al is afgevinkt
 //   ricettaAt   = staat in Ricetta. Is het hier verwijderd of naar een ander moment verplaatst, dan halen we het daar weg.
 // Elke telefoon met een deelsleutel stuurt. Sturen er twee hetzelfde, dan houdt Ricetta er één over (zelfde ref).
 
@@ -1204,10 +1205,19 @@ async function ricettaPost(key, data, keepalive = false) {
   const d = await res.json().catch(() => null);
   if (!res.ok || !d?.ok) throw Object.assign(new Error(d?.error || `Ricetta gaf fout ${res.status}`), { status: res.status });
 }
+// Staan deze dingen in Ricetta nog open, zijn ze afgevinkt of weg?
+async function ricettaStatus(key, refs) {
+  const res = await fetch(`${SYNC_CONFIG.ricetta}?action=shopping_status`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', body: JSON.stringify({ key, refs }),
+  });
+  const d = await res.json().catch(() => null);
+  if (!res.ok || !d?.ok) throw Object.assign(new Error(d?.error || `Ricetta gaf fout ${res.status}`), { status: res.status });
+  return d;
+}
 const ricettaText = t => t.name + (t.note ? ` (${t.note})` : '');
 const ricettaItems = list => list.map(t => ({ text: ricettaText(t), ref: t.id }));
 // Verstuurd: onthoud ook de tekst, zodat een andere naam of notitie later nog een keer meegaat
-const markSent = items => { const text = new Map(items.map(i => [i.ref, i.text])); return Store.mark([...text.keys()], r => ({ ricettaAt: Date.now(), ricettaText: text.get(r.id) })); };
+const markSent = items => { const text = new Map(items.map(i => [i.ref, i.text])); return Store.mark([...text.keys()], r => ({ ricettaAt: Date.now(), ricettaText: text.get(r.id), ricettaAgain: false })); };
 const inParts = (list, n = 100) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n));
 
 const RicettaAuto = (() => {
@@ -1234,7 +1244,16 @@ const RicettaAuto = (() => {
         : { ricettaAt: null, ...(!r.deleted && r.phase === 'kopen' ? { ricettaAuto: true } : {}) });
     }
   }
+  // Kwam een eerdere verzending wel aan maar is dat hier niet bewaard (app net afgesloten, of een andere telefoon stuurde het)
+  // en is het intussen gekocht? Dan hier afvinken en niet opnieuw op de lijst zetten.
+  async function alreadyBought(k) {
+    for (const part of inParts(toAdd().filter(t => !t.ricettaAt && !t.ricettaAgain))) {
+      const bought = new Set((await ricettaStatus(k, part.map(t => t.id))).checked || []);
+      await Store.mark([...bought], r => r.deleted || r.checked ? null : { ricettaAt: Date.now(), checked: true, checkedBy: null, checkedAt: Date.now(), ricettaDone: true });
+    }
+  }
   async function additions(k, keepalive) {
+    if (!keepalive) await alreadyBought(k);   // bij het sluiten van de app is er maar tijd voor één verzoek
     const trips = new Map();
     toAdd().sort(byOrder).forEach(t => trips.set(t.tripId, [...(trips.get(t.tripId) || []), t]));
     for (const [id, list] of trips) for (const part of inParts(list)) {
@@ -1258,7 +1277,7 @@ const RicettaAuto = (() => {
       }
     }
     busy = false;
-    if (failed) schedule(60000); else if (again) schedule();
+    schedule(failed ? 60000 : again ? WAIT : 1000);   // alleen als er (intussen) weer iets te doen is
     again = false;
   }
   return { schedule, flush, retryKey: () => { badKey = ''; schedule(); } };
@@ -1298,12 +1317,7 @@ async function fromRicetta(trip, { quiet = false } = {}) {
   if (quiet && Date.now() - ricettaLast < 20000) return;
   ricettaBusy = true; ricettaLast = Date.now();
   try {
-    const res = await fetch(`${SYNC_CONFIG.ricetta}?action=shopping_status`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store',
-      body: JSON.stringify({ key, refs: sent.map(t => t.id) }),
-    });
-    const d = await res.json().catch(() => null);
-    if (!res.ok || !d?.ok) throw new Error(d?.error || `Ricetta gaf fout ${res.status}`);
+    const d = await ricettaStatus(key, sent.map(t => t.id));
     // Het hele lijstje is in Ricetta verwijderd: niet gekocht, dus open laten en niet vanzelf opnieuw sturen
     if (d.dropped?.length) await Store.mark(d.dropped, r => r.ricettaAt ? { ricettaAt: null, ricettaAuto: false } : null);
     const done = new Set([...(d.checked || []), ...(d.gone || [])]);
@@ -1609,7 +1623,7 @@ document.addEventListener('click', async e => {
       if (!rec) return;
       const checked = !rec.checked;
       if (navigator.vibrate) navigator.vibrate(8);
-      await Store.save({ ...rec, checked, checkedBy: checked ? (me()?.id || null) : null, checkedAt: checked ? Date.now() : null, ricettaDone: false, ...(!checked && rec.ricettaDone ? { ricettaAt: null } : {}) });
+      await Store.save({ ...rec, checked, checkedBy: checked ? (me()?.id || null) : null, checkedAt: checked ? Date.now() : null, ricettaDone: false, ...(!checked && rec.ricettaDone ? { ricettaAt: null, ricettaAgain: true } : {}) });
       break;
     }
     case 'filter': ui.personFilter = v; render(); break;
@@ -1635,7 +1649,7 @@ document.addEventListener('click', async e => {
     case 'trip-menu': if (trip) tripMenu(trip); break;
     case 'edit-trip-item': if (rec) editTripItem(rec); break;
     case 'reset-phase':
-      if (trip) await Store.save(tripTasks(trip.id).filter(t => t.phase === v && t.checked).map(t => ({ ...t, checked: false, checkedBy: null, ...(t.ricettaDone ? { ricettaDone: false, ricettaAt: null } : {}) })));
+      if (trip) await Store.save(tripTasks(trip.id).filter(t => t.phase === v && t.checked).map(t => ({ ...t, checked: false, checkedBy: null, ...(t.ricettaDone ? { ricettaDone: false, ricettaAt: null, ricettaAuto: false } : {}) })));
       break;
     case 'edit-item': if (rec) editItem(rec); break;
     case 'assign': ui.assign = v || null; render(); break;
@@ -1844,7 +1858,11 @@ const Drag = (() => {
 async function removeWithUndo(rec) {
   const keep = { ...rec };
   await Store.remove(rec);
-  toast('Verwijderd', { icon: ICON.trash, sub: keep.name, label: 'Herstel', fn: () => Store.save({ ...keep, deleted: false, ...(keep.ricettaAt ? { ricettaAt: null, ricettaAuto: true } : {}) }) });
+  toast('Verwijderd', { icon: ICON.trash, sub: keep.name, label: 'Herstel', fn: () => {
+    // al uit Ricetta gehaald: opnieuw sturen; anders staat het daar gewoon nog
+    const gone = keep.ricettaAt && !Store.map.get(keep.id)?.ricettaAt;
+    return Store.save({ ...keep, deleted: false, ...(gone ? { ricettaAt: null, ricettaAuto: true } : {}) });
+  } });
 }
 
 // Zet een kopie bij 'Nog kopen' van dezelfde reis of standaardlijst; het item zelf blijft staan.
@@ -1857,7 +1875,7 @@ async function copyToBuy(item) {
   if (same.some(t => !t.checked)) return toast(`${item.name} staat al bij Nog kopen.`);
   const old = same[0] && { ...same[0] };
   const own = old && buyKey(old.name) !== key;   // zelf een andere naam gegeven: die blijft
-  const rec = old ? { ...old, name: own ? old.name : name, note: (own && old.note) || item.note || old.note || '', checked: false, checkedBy: null, checkedAt: null, ricettaDone: false, ricettaAt: null, ricettaAuto: true }
+  const rec = old ? { ...old, name: own ? old.name : name, note: (own && old.note) || item.note || old.note || '', checked: false, checkedBy: null, checkedAt: null, ricettaDone: false, ricettaAt: null, ricettaAuto: true, ricettaAgain: true }
     : onTrip ? { id: uid(), type: 'tripTask', tripId: item.tripId, sourceId: null, phase: 'kopen', name, forItem: key, note: item.note || '', order: 9000, checked: false, ricettaAuto: true }
     : { id: uid(), type: 'task', templateId: tplOf(item), phase: 'kopen', name, forItem: key, order: 9000 + Store.list('task').length };
   await Store.save(rec);
