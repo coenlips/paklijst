@@ -557,7 +557,14 @@ const buyKey = n => String(n).trim().toLowerCase().replace(/^\d+\s*[x×]\s+/, ''
 // als je de naam van de taak aanpast. Oudere taken hebben geen forItem: daar telt alleen de naam.
 const buyKeys = t => t.forItem ? [t.forItem, buyKey(t.name)] : [buyKey(t.name)];
 const buyNames = tasks => new Set(tasks.filter(t => t.phase === 'kopen').flatMap(buyKeys));
-const renameTask = (t, name) => ({ name, ...(t.phase === 'kopen' && !t.forItem && buyKey(name) !== buyKey(t.name) ? { forItem: buyKey(t.name) } : {}) });
+// Nieuwe naam voor een taak bij Nog kopen. Hoort de oude naam bij een item op dezelfde reis of standaardlijst,
+// dan onthoudt de taak dat item; anders blijft staan wat hij al onthield.
+function renameTask(t, name) {
+  const from = buyKey(t.name || '');
+  if (t.phase !== 'kopen' || buyKey(name) === from) return { name };
+  const items = t.type === 'tripTask' ? tripItems(t.tripId) : tplItems(tplOf(t));
+  return items.some(i => buyKey(i.name) === from) ? { name, forItem: from } : { name };
+}
 // De naam, met een mandje met vinkje erachter als het bij Nog kopen staat (van deze reis of standaardlijst).
 // Het mandje blijft op dezelfde regel als het laatste woord, behalve bij een heel lang woord: dat past anders niet.
 function nameWithBuy(r, names) {

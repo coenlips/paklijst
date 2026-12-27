@@ -1011,6 +1011,13 @@ test('mandje blijft bij een afgevinkte of hernoemde taak, en gaat weg als de taa
   await swipeRow(page, named('Kuipzeil'), 200, { from: 0.2 });
   await expect(page.locator('#toast')).toContainText('Staat weer bij Nog kopen');
   expect(await page.evaluate(() => tripTasks(Store.list('trip')[0].id).filter(t => t.forItem === 'kuipzeil').map(t => [t.name, t.checked]))).toEqual([['Zeil', false]]);
+  // een taak die eerst niet bij een item hoorde: naam goed gezet en daarna aangepast
+  await page.evaluate(() => Store.save({ id: uid(), type: 'tripTask', tripId: Store.list('trip')[0].id, phase: 'kopen', name: 'Luifl', order: 1, checked: false }));
+  await expect(row('Luifel').locator('.in-buy')).toHaveCount(0);
+  await change('Luifl', 'Luifel', 'kopen');
+  await expect(row('Luifel').locator('.in-buy')).toHaveCount(1);
+  await change('Luifel', 'Zonneluifel', 'kopen');
+  await expect(row('Luifel').locator('.in-buy')).toHaveCount(1);
   // naar een ander moment: niet meer bij Nog kopen
   await change('Zeil', 'Zeil', 'vertrek');
   await expect(row('Kuipzeil').locator('.in-buy')).toHaveCount(0);
