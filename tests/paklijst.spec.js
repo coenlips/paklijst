@@ -971,7 +971,7 @@ test('mandje achter een item dat bij Nog kopen staat (reis en standaardlijst)', 
   expect(errors).toEqual([]);
 });
 
-test('mandje blijft bij een afgevinkte taak en volgt hernoemen en verplaatsen van de taak', async ({ page }) => {
+test('mandje blijft bij een afgevinkte of hernoemde taak, en gaat weg als de taak bij Nog kopen weg is', async ({ page }) => {
   const errors = await openApp(page);
   await newTrip(page);
   const trip = page.url();
@@ -991,11 +991,67 @@ test('mandje blijft bij een afgevinkte taak en volgt hernoemen en verplaatsen va
   await expect(page.locator('.row.checked')).toHaveCount(1);
   await page.goto(trip);
   await expect(row('Koffie').locator('.in-buy')).toHaveCount(1);
+  // naam aangepast, ook twee keer: het mandje blijft
   await change('Koffie', 'Koffiebonen', 'kopen');
-  await expect(row('Koffie').locator('.in-buy')).toHaveCount(0);
-  await change('Koffiebonen', '2x koffie', 'kopen');
   await expect(row('Koffie').locator('.in-buy')).toHaveCount(1);
-  await change('2x koffie', 'Koffie', 'vertrek');
-  await expect(row('Koffie').locator('.in-buy')).toHaveCount(0);
+  await change('Koffiebonen', 'Espressobonen', 'kopen');
+  await expect(row('Koffie').locator('.in-buy')).toHaveCount(1);
+  // zelf naar Nog kopen geveegd en daar aangepast
+  await swipeRow(page, named('Kuipzeil'), 200, { from: 0.2 });
+  await change('Kuipzeil', 'Zeil', 'kopen');
+  await expect(row('Kuipzeil').locator('.in-buy')).toHaveCount(1);
+  // nog een keer vegen: niet dubbel
+  await swipeRow(page, named('Kuipzeil'), 200, { from: 0.2 });
+  await expect(page.locator('#toast')).toContainText('staat al bij Nog kopen');
+  // afgevinkt en weer geveegd: open, met de eigen naam
+  await page.goto(trip + '/vouwwagen');
+  await row('Zeil').locator('.check').click();
+  await page.goto(trip);
+  await swipeRow(page, named('Kuipzeil'), 200, { from: 0.2 });
+  await expect(page.locator('#toast')).toContainText('Staat weer bij Nog kopen');
+  expect(await page.evaluate(() => tripTasks(Store.list('trip')[0].id).filter(t => t.forItem === 'kuipzeil').map(t => [t.name, t.checked]))).toEqual([['Zeil', false]]);
+  // een taak die eerst niet bij een item hoorde: naam goed gezet en daarna aangepast
+  await page.evaluate(() => Store.save({ id: uid(), type: 'tripTask', tripId: Store.list('trip')[0].id, phase: 'kopen', name: 'Luifl', order: 1, checked: false }));
+  await expect(row('Luifel').locator('.in-buy')).toHaveCount(0);
+  await change('Luifl', 'Luifel', 'kopen');
+  await expect(row('Luifel').locator('.in-buy')).toHaveCount(1);
+  await change('Luifel', 'Zonneluifel', 'kopen');
+  await expect(row('Luifel').locator('.in-buy')).toHaveCount(1);
+  // naar een ander moment: niet meer bij Nog kopen
+  await change('Zeil', 'Zeil', 'vertrek');
+  await expect(row('Kuipzeil').locator('.in-buy')).toHaveCount(0);
+  // ook in een standaardlijst, en op een nieuwe reis met die lijst
+  await page.goto('/#/lijst/tpl-std/checklists');
+  await row('Koffie').locator('.check').click();
+  await page.fill('.sheet input[name="name"]', 'Filterkoffie');
+  await page.click('.sheet .link.strong');
+  await expect(page.locator('.sheet-wrap')).toHaveCount(0);
+  await page.goto('/#/lijst/tpl-std');
+  await expect(row('Koffie').locator('.in-buy')).toHaveCount(1);
+  expect(await page.evaluate(() => missingFromBase({ id: 'x', people: [], weather: 'warm', templates: ['tpl-std'] }).filter(t => t.name === 'Filterkoffie').map(t => t.forItem))).toEqual(['koffie']);
+  expect(errors).toEqual([]);
+});
+
+test('mandje blijft na reis opslaan als standaardlijst en daar een nieuwe reis van maken', async ({ page }) => {
+  const errors = await openApp(page);
+  await newTrip(page);
+  const id = page.url().split('/').pop();
+  await swipeRow(page, named('Kuipzeil'), 200, { from: 0.2 });
+  await expect(page.locator('#toast')).toContainText('Bij Nog kopen gezet');
+  await page.goto(`/#/reis/${id}/vouwwagen`);
+  await page.locator(named('Kuipzeil')).locator('.edit').click();
+  await page.fill('.sheet input[name="name"]', 'Zeil 3x4');
+  await page.click('.sheet .link.strong');
+  await expect(page.locator('.sheet-wrap')).toHaveCount(0);
+  await page.evaluate(id => saveTripAsTemplate(Store.get(id)), id);
+  await page.fill('.sheet input[name="name"]', 'Kopie');
+  await page.click('.sheet .link.strong');
+  await expect(page).toHaveURL(/#\/lijst\//);
+  await expect(page.locator(named('Kuipzeil')).locator('.in-buy')).toHaveCount(1);
+  const forItem = await page.evaluate(() => {
+    const tpl = templates().find(t => t.name === 'Kopie').id;
+    return missingFromBase({ id: 'x', people: [], weather: 'warm', templates: [tpl] }).filter(t => t.name === 'Zeil 3x4').map(t => t.forItem);
+  });
+  expect(forItem).toEqual(['kuipzeil']);
   expect(errors).toEqual([]);
 });

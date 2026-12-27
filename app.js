@@ -268,7 +268,7 @@ function missingFromBase(trip) {
   for (const t of Store.list('task', t => tpls.has(tplOf(t))).sort(byOrder)) {
     if (haveTask.has(t.id) || haveTask.has(key(t.phase, norm(t.name)))) continue;
     haveTask.add(t.id); haveTask.add(key(t.phase, norm(t.name)));
-    out.push({ id: uid(), type: 'tripTask', tripId: trip.id, sourceId: t.id, phase: t.phase, name: t.name, order: t.order, checked: false });
+    out.push({ id: uid(), type: 'tripTask', tripId: trip.id, sourceId: t.id, phase: t.phase, name: t.name, order: t.order, checked: false, ...(t.forItem ? { forItem: t.forItem } : {}) });
   }
   return out;
 }
@@ -574,7 +574,18 @@ function whoTags(owner, packer) {
 // Vergelijkt een item met wat bij 'Nog kopen' staat. Alleen een aantal vooraan ('4× ') telt niet mee;
 // '2 persoons luchtbed' is iets anders dan '1 persoons luchtbed'
 const buyKey = n => String(n).trim().toLowerCase().replace(/^\d+\s*[x×]\s+/, '');
-const buyNames = tasks => new Set(tasks.filter(t => t.phase === 'kopen').map(t => buyKey(t.name)));
+// Een taak bij Nog kopen onthoudt in forItem (een buyKey) voor welk item hij is. Zo hoort hij er nog bij
+// als je de naam van de taak aanpast. Oudere taken hebben geen forItem: daar telt alleen de naam.
+const buyKeys = t => t.forItem ? [t.forItem, buyKey(t.name)] : [buyKey(t.name)];
+const buyNames = tasks => new Set(tasks.filter(t => t.phase === 'kopen').flatMap(buyKeys));
+// Nieuwe naam voor een taak bij Nog kopen. Hoort de oude naam bij een item op dezelfde reis of standaardlijst,
+// dan onthoudt de taak dat item; anders blijft staan wat hij al onthield.
+function renameTask(t, name) {
+  const from = buyKey(t.name || '');
+  if (t.phase !== 'kopen' || buyKey(name) === from) return { name };
+  const items = t.type === 'tripTask' ? tripItems(t.tripId) : tplItems(tplOf(t));
+  return items.some(i => buyKey(i.name) === from) ? { name, forItem: from } : { name };
+}
 // De naam, met een mandje met vinkje erachter als het bij Nog kopen staat (van deze reis of standaardlijst).
 // Het mandje blijft op dezelfde regel als het laatste woord, behalve bij een heel lang woord: dat past anders niet.
 function nameWithBuy(r, names) {
@@ -1078,7 +1089,7 @@ function tripToTemplate(trip, tplId) {
   const tasks = tripTasks(trip.id).sort(byOrder).map((t, i) => {
     const keep = t.sourceId && old.has(t.sourceId) && old.get(t.sourceId).type === 'task' && !used.has(t.sourceId) ? t.sourceId : null;
     if (keep) used.add(keep);
-    return { ...(keep ? old.get(keep) : { id: uid(), type: 'task' }), templateId: tplId, name: t.name, phase: t.phase, order: i };
+    return { ...(keep ? old.get(keep) : { id: uid(), type: 'task' }), templateId: tplId, name: t.name, phase: t.phase, order: i, ...(t.forItem ? { forItem: t.forItem } : {}) };
   });
   const gone = [...old.values()].filter(r => !used.has(r.id)).map(r => ({ id: r.id, type: r.type, deleted: true }));
   return [...items, ...tasks, ...gone];
@@ -1166,7 +1177,10 @@ function addTripTask(trip) {
 function editTripTask(t) {
   const s = sheet('Wijzigen', tripTaskForm(Store.get(t.tripId), t), {
     danger: 'Van deze reis halen',
-    onSubmit: fd => { const cur = Store.get(t.id) || t; return Store.save({ ...cur, name: fd.get('name').trim(), phase: fd.get('phase'), note: fd.get('note').trim(), ...movedTask(cur, fd.get('phase')) }); },
+    onSubmit: fd => {
+      const cur = Store.get(t.id) || t, phase = fd.get('phase');
+      return Store.save({ ...cur, ...renameTask(cur, fd.get('name').trim()), phase, note: fd.get('note').trim(), ...movedTask(cur, phase) });
+    },
   });
   s.onDanger(() => Store.remove(t));
 }
@@ -1174,6 +1188,7 @@ function editTripTask(t) {
 /* ----- Boodschappen naar Ricetta ----- */
 // Alles gaat naar het lijstje Vakantie in Ricetta. Op een reis:
 //   ricettaAuto = zelf op Nog kopen gezet, dus vanzelf sturen (niet wat bij een nieuwe reis van de standaardlijst komt)
+//   ricettaText = met deze naam en notitie verstuurd; wijzig je die, dan verandert het in Ricetta ook
 //   ricettaAt   = staat in Ricetta. Is het hier verwijderd of naar een ander moment verplaatst, dan halen we het daar weg.
 // Elke telefoon met een deelsleutel stuurt. Sturen er twee hetzelfde, dan houdt Ricetta er één over (zelfde ref).
 
@@ -1189,7 +1204,10 @@ async function ricettaPost(key, data, keepalive = false) {
   const d = await res.json().catch(() => null);
   if (!res.ok || !d?.ok) throw Object.assign(new Error(d?.error || `Ricetta gaf fout ${res.status}`), { status: res.status });
 }
-const ricettaItems = list => list.map(t => ({ text: t.name + (t.note ? ` (${t.note})` : ''), ref: t.id }));
+const ricettaText = t => t.name + (t.note ? ` (${t.note})` : '');
+const ricettaItems = list => list.map(t => ({ text: ricettaText(t), ref: t.id }));
+// Verstuurd: onthoud ook de tekst, zodat een andere naam of notitie later nog een keer meegaat
+const markSent = items => { const text = new Map(items.map(i => [i.ref, i.text])); return Store.mark([...text.keys()], r => ({ ricettaAt: Date.now(), ricettaText: text.get(r.id) })); };
 const inParts = (list, n = 100) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n));
 
 const RicettaAuto = (() => {
@@ -1197,7 +1215,8 @@ const RicettaAuto = (() => {
   let timer = null, busy = false, again = false, badKey = '';
   const inRicetta = r => r.type === 'tripTask' && r.ricettaAt;
   const toRemove = () => [...Store.map.values()].filter(r => inRicetta(r) && (r.deleted || r.phase !== 'kopen'));
-  const toAdd = () => Store.list('tripTask', r => r.phase === 'kopen' && r.ricettaAuto && !r.ricettaAt && !r.checked && Store.get(r.tripId));
+  const toAdd = () => Store.list('tripTask', r => r.phase === 'kopen' && !r.checked && Store.get(r.tripId)
+    && (r.ricettaAt ? r.ricettaText && r.ricettaText !== ricettaText(r) : r.ricettaAuto));
   const key = () => { const k = ls.get(RICETTA_KEY, ''); return k && k !== badKey ? k : ''; };
 
   function schedule(ms = WAIT) {
@@ -1219,8 +1238,9 @@ const RicettaAuto = (() => {
     const trips = new Map();
     toAdd().sort(byOrder).forEach(t => trips.set(t.tripId, [...(trips.get(t.tripId) || []), t]));
     for (const [id, list] of trips) for (const part of inParts(list)) {
-      await ricettaPost(k, { title: `Paklijst · ${Store.get(id)?.name || ''}`, items: ricettaItems(part) }, keepalive);
-      await Store.mark(part.map(t => t.id), () => ({ ricettaAt: Date.now() }));
+      const items = ricettaItems(part);
+      await ricettaPost(k, { title: `Paklijst · ${Store.get(id)?.name || ''}`, items }, keepalive);
+      await markSent(items);
     }
   }
   async function flush({ keepalive = false } = {}) {
@@ -1259,8 +1279,9 @@ async function toRicetta(trip) {
   }
   try {
     for (const part of inParts(send)) {
-      await ricettaPost(key, { title: `Paklijst · ${trip.name}`, items: ricettaItems(part) });
-      await Store.mark(part.map(t => t.id), () => ({ ricettaAt: Date.now() }));
+      const items = ricettaItems(part);
+      await ricettaPost(key, { title: `Paklijst · ${trip.name}`, items });
+      await markSent(items);
     }
     toast(`${send.length} ${send.length === 1 ? 'ding' : 'dingen'} naar het lijstje Vakantie in Ricetta gestuurd.`);
   } catch (e) {
@@ -1495,7 +1516,7 @@ function editTask(t, phase) {
   const s = sheet(t ? 'Taak wijzigen' : 'Nieuwe taak', `<label>Taak<input name="name" required value="${esc(t?.name || '')}" autocomplete="off"></label>
     <label>Moment<select name="phase">${options(DEFAULTS.PHASES.map(p => [p.id, `${p.icon} ${p.name}`]), t?.phase || phase || 'vertrek')}</select></label>`, {
     danger: t ? 'Verwijderen' : null,
-    onSubmit: fd => Store.save({ ...(t || { id: uid(), type: 'task', templateId: route().id, order: 9000 + Store.list('task').length }), name: fd.get('name').trim(), phase: fd.get('phase') }),
+    onSubmit: fd => Store.save({ ...(t || { id: uid(), type: 'task', templateId: route().id, order: 9000 + Store.list('task').length }), ...renameTask(t || {}, fd.get('name').trim()), phase: fd.get('phase') }),
   });
   if (t) s.onDanger(() => Store.remove(t));
 }
@@ -1831,14 +1852,16 @@ async function removeWithUndo(rec) {
 async function copyToBuy(item) {
   const onTrip = item.type === 'tripItem';
   const name = (item.qty > 1 ? `${item.qty}× ` : '') + item.name;
-  const same = (onTrip ? tripTasks(item.tripId) : tplTasks(tplOf(item))).filter(t => t.phase === 'kopen' && buyKey(t.name) === buyKey(item.name));
+  const key = buyKey(item.name);
+  const same = (onTrip ? tripTasks(item.tripId) : tplTasks(tplOf(item))).filter(t => t.phase === 'kopen' && buyKeys(t).includes(key));
   if (same.some(t => !t.checked)) return toast(`${item.name} staat al bij Nog kopen.`);
   const old = same[0] && { ...same[0] };
-  const rec = old ? { ...old, name, note: item.note || old.note || '', checked: false, checkedBy: null, checkedAt: null, ricettaDone: false, ricettaAt: null, ricettaAuto: true }
-    : onTrip ? { id: uid(), type: 'tripTask', tripId: item.tripId, sourceId: null, phase: 'kopen', name, note: item.note || '', order: 9000, checked: false, ricettaAuto: true }
-    : { id: uid(), type: 'task', templateId: tplOf(item), phase: 'kopen', name, order: 9000 + Store.list('task').length };
+  const own = old && buyKey(old.name) !== key;   // zelf een andere naam gegeven: die blijft
+  const rec = old ? { ...old, name: own ? old.name : name, note: (own && old.note) || item.note || old.note || '', checked: false, checkedBy: null, checkedAt: null, ricettaDone: false, ricettaAt: null, ricettaAuto: true }
+    : onTrip ? { id: uid(), type: 'tripTask', tripId: item.tripId, sourceId: null, phase: 'kopen', name, forItem: key, note: item.note || '', order: 9000, checked: false, ricettaAuto: true }
+    : { id: uid(), type: 'task', templateId: tplOf(item), phase: 'kopen', name, forItem: key, order: 9000 + Store.list('task').length };
   await Store.save(rec);
-  toast(old ? 'Staat weer bij Nog kopen' : 'Bij Nog kopen gezet', { icon: '🛒', sub: name, label: 'Herstel', fn: () => old ? Store.save(old) : Store.remove(rec) });
+  toast(old ? 'Staat weer bij Nog kopen' : 'Bij Nog kopen gezet', { icon: '🛒', sub: rec.name, label: 'Herstel', fn: () => old ? Store.save(old) : Store.remove(rec) });
 }
 
 const Swipe = (() => {

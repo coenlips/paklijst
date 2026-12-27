@@ -54,17 +54,18 @@ test('via het formulier op Nog kopen: gaat vanzelf en gebundeld naar Ricetta, de
 
 test('verwijderen: gaat ook in Ricetta weg; herstellen zet het terug', async ({ page }) => {
   const { errors, sent } = await open(page);
-  const id = await add(page, 'Gasfles');
+  const id = await add(page, 'Klapkrukje');
   await flush(page);
   expect((await get(page, id)).at).toBe(true);
-  await page.click('.row:has-text("Gasfles") [data-act="del-trip-task"]');
+  await page.click('.row:has-text("Klapkrukje") [data-act="del-trip-task"]');
+  await expect(page.locator('#toast')).toContainText('Verwijderd');
   await flush(page);
   expect(sent.at(-1).remove).toEqual([id]);
   expect(await get(page, id)).toMatchObject({ deleted: true, at: false });
   await page.click('#toast button');   // Herstel, nadat het weghalen al verstuurd is
-  await expect(page.locator('.row', { hasText: 'Gasfles' })).toHaveCount(1);
+  await expect(page.locator('.row', { hasText: 'Klapkrukje' })).toHaveCount(1);
   await flush(page);
-  expect(sent.at(-1).items).toEqual([{ text: 'Gasfles', ref: id }]);
+  expect(sent.at(-1).items).toEqual([{ text: 'Klapkrukje', ref: id }]);
   // hele reis verwijderen: alles wat in Ricetta staat gaat weg
   await page.evaluate(() => { const t = Store.get(route().id); return Store.remove([t, ...tripItems(t.id), ...tripTasks(t.id)]); });
   await flush(page);
@@ -145,4 +146,38 @@ test('bijhouden dat iets in Ricetta staat, draait een wijziging van een andere t
     return Store.map.get(id).updatedAt - before;
   }, id);
   expect(r).toBe(1);
+});
+
+test('andere naam of notitie: gaat met hetzelfde id nog een keer naar Ricetta, het mandje blijft', async ({ page }) => {
+  const { sent } = await open(page);
+  const trip = await page.evaluate(() => route().id);
+  await page.evaluate(() => copyToBuy(tripItems(route().id).find(i => i.name === 'Kuipzeil')));
+  await flush(page);
+  const { ref } = sent.at(-1).items[0];
+  await page.click('.row:has(.name:text-is("Kuipzeil")) [data-act="edit-trip-task"]');
+  await page.fill('.sheet input[name="name"]', 'Zeil van 3 meter');
+  await page.click('.sheet .link.strong');
+  await expect(page.locator('.row', { hasText: 'Zeil van 3 meter' })).toHaveCount(1);
+  await flush(page);
+  expect(sent.length).toBe(2);
+  expect(sent.at(-1).items).toEqual([{ text: 'Zeil van 3 meter', ref }]);
+  await flush(page);
+  expect(sent.length).toBe(2);
+  const forItem = await page.evaluate(id => Store.get(id).forItem, ref);
+  expect(forItem).toBeTruthy();
+  await page.goto('/#/reis/' + trip);
+  await expect(page.locator('.row', { hasText: 'Kuipzeil' }).locator('[class~="in-buy"]').first()).toBeVisible();
+});
+
+test('bij Nog kopen weer uitgevinkt na gekocht via Ricetta: gaat opnieuw', async ({ page }) => {
+  const { sent, status } = await open(page);
+  const id = await add(page, 'Zout');
+  await flush(page);
+  status.checked = [id];
+  await page.evaluate(() => fromRicetta(Store.get(route().id)));
+  expect(await get(page, id)).toMatchObject({ checked: true });
+  await page.click('.row:has-text("Zout") .check');
+  await expect(page.locator('.row', { hasText: 'Zout' })).not.toHaveClass(/checked/);
+  await flush(page);
+  expect(sent.length).toBe(2);
 });
