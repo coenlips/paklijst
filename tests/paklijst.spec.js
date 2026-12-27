@@ -968,3 +968,32 @@ test('mandje achter een item dat bij Nog kopen staat (reis en standaardlijst)', 
   await expect(row('Luifel').locator('.in-buy svg')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('mandje blijft bij een afgevinkte taak en volgt hernoemen en verplaatsen van de taak', async ({ page }) => {
+  const errors = await openApp(page);
+  await newTrip(page);
+  const trip = page.url();
+  const row = name => page.locator(`.row:has(.name:text-is("${name}"))`);
+  const change = async (from, to, phase) => {
+    await page.goto(trip + '/vouwwagen');
+    await row(from).locator('.edit').click();
+    await page.fill('.sheet input[name="name"]', to);
+    await page.selectOption('.sheet select[name="phase"]', phase);
+    await page.click('.sheet .link.strong');
+    await expect(page.locator('.sheet-wrap')).toHaveCount(0);
+    await page.goto(trip);
+    await expect(row('Disselslot')).toHaveCount(1);
+  };
+  await page.goto(trip + '/vouwwagen');
+  await row('Koffie').locator('.check').click();
+  await expect(page.locator('.row.checked')).toHaveCount(1);
+  await page.goto(trip);
+  await expect(row('Koffie').locator('.in-buy')).toHaveCount(1);
+  await change('Koffie', 'Koffiebonen', 'kopen');
+  await expect(row('Koffie').locator('.in-buy')).toHaveCount(0);
+  await change('Koffiebonen', '2x koffie', 'kopen');
+  await expect(row('Koffie').locator('.in-buy')).toHaveCount(1);
+  await change('2x koffie', 'Koffie', 'vertrek');
+  await expect(row('Koffie').locator('.in-buy')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

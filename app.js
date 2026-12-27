@@ -554,14 +554,19 @@ function whoTags(owner, packer) {
 // '2 persoons luchtbed' is iets anders dan '1 persoons luchtbed'
 const buyKey = n => String(n).trim().toLowerCase().replace(/^\d+\s*[x×]\s+/, '');
 const buyNames = tasks => new Set(tasks.filter(t => t.phase === 'kopen').map(t => buyKey(t.name)));
-// Mandje met vinkje achter de naam: staat bij Nog kopen (van deze reis of standaardlijst)
-const buyMark = (r, names) => names.has(buyKey(r.name)) ? `<span class="in-buy" role="img" aria-label="Staat bij Nog kopen" title="Staat bij Nog kopen">${ICON.basket}</span>` : '';
+// De naam, met een mandje met vinkje erachter als het bij Nog kopen staat (van deze reis of standaardlijst).
+// Het mandje blijft op dezelfde regel als het laatste woord.
+function nameWithBuy(r, names) {
+  if (!names.has(buyKey(r.name))) return esc(r.name);
+  const name = String(r.name).trim(), at = name.lastIndexOf(' ') + 1;
+  return `${esc(name.slice(0, at))}<span class="with-buy">${esc(name.slice(at))}<span class="in-buy" role="img" aria-label="Staat bij Nog kopen" title="Staat bij Nog kopen">${ICON.basket}</span></span>`;
+}
 
 function itemRow(r, names) {
   const by = r.checked && r.checkedBy && Store.get(r.checkedBy);
   return `<li class="row${r.checked ? ' checked' : ''}" data-id="${r.id}">
     <button class="check" data-act="toggle" data-id="${r.id}" aria-pressed="${!!r.checked}" aria-label="${esc(r.name)}${names.has(buyKey(r.name)) ? ', staat bij Nog kopen' : ''}"><span class="box">${ICON.check}</span>
-      <span class="label"><span class="name">${qtyText(r)}${esc(r.name)}${buyMark(r, names)}</span>
+      <span class="label"><span class="name">${qtyText(r)}${nameWithBuy(r, names)}</span>
       <span class="meta">${whoTags(ownerOf(r), r.personId)}${stayTag(r)}${r.note ? `<span class="note">${esc(r.note)}</span>` : ''}${by ? `<span class="by">✓ ${esc(by.name)}</span>` : ''}</span></span>
     </button>
     <button class="icon-btn edit" data-act="edit-trip-item" data-id="${r.id}" aria-label="Wijzig ${esc(r.name)}">${ICON.edit}</button>
@@ -648,7 +653,7 @@ function viewBase(tpl) {
     const key = tpl.id + 'base' + c.id, closed = !q && ui.collapsed.has(key);
     html += `<section class="group">
       <button class="group-head" data-act="collapse" data-v="${key}" aria-expanded="${!closed}"><span class="gicon">${esc(c.icon || '📦')}</span><span class="gname">${esc(c.name)}</span><span class="gcount">${list.length}</span><span class="chev${closed ? '' : ' open'}">${ICON.chevron}</span></button>
-      ${closed ? '' : `<ul class="rows"${q ? '' : ` data-drop="item" data-owner="${tpl.id}" data-group="${esc(c.id)}"`}>${list.map(i => `<li data-id="${i.id}" class="row plain${ui.assign && !i.perPerson && (af === 'owner' ? ownersOf(i).includes(ui.assign) : i.packer === ui.assign) ? ' assigned' : ''}"><button class="check" data-act="${ui.assign ? 'assign-item' : 'edit-item'}" data-id="${i.id}"><span class="label"><span class="name">${qtyText(i)}${esc(i.name)}${buyMark(i, onBuy)}</span>
+      ${closed ? '' : `<ul class="rows"${q ? '' : ` data-drop="item" data-owner="${tpl.id}" data-group="${esc(c.id)}"`}>${list.map(i => `<li data-id="${i.id}" class="row plain${ui.assign && !i.perPerson && (af === 'owner' ? ownersOf(i).includes(ui.assign) : i.packer === ui.assign) ? ' assigned' : ''}"><button class="check" data-act="${ui.assign ? 'assign-item' : 'edit-item'}" data-id="${i.id}"><span class="label"><span class="name">${qtyText(i)}${nameWithBuy(i, onBuy)}</span>
         <span class="meta">${i.perPerson ? '<span class="tag">👤 per persoon</span>' : tplWho(i)}${stayTag(i)}${i.weather ? `<span class="tag">${WEATHER[i.weather].icon} ${i.weather}</span>` : ''}</span></span></button></li>`).join('')}
         ${c.id === '_overig' ? '' : `<li class="row add"><button class="check" data-act="new-item" data-v="${c.id}"><span class="label muted">+ Toevoegen aan ${esc(c.name)}</span></button></li>`}</ul>`}
     </section>`;
