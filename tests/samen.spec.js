@@ -100,6 +100,7 @@ test('naar rechts vegen op de ene telefoon: de andere ziet het bij Nog kopen, en
   const server = fakeServer();
   const a = await phone(browser, server);
   const b = await phone(browser, server);
+  await expect(a.page.locator('#toast')).toContainText('Gekoppeld!');   // anders vervangt die melding straks de herstelbalk
   await a.page.goto('/#/');
   await a.page.click('#addBtn');
   await a.page.click('.sheet .link.strong');
