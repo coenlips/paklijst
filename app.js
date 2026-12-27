@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.20.1';
+const APP_VERSION = '1.21.0';
 
 /* ---------- Hulpjes ---------- */
 
@@ -1492,11 +1492,7 @@ document.addEventListener('click', async e => {
     case 'to-ricetta': if (trip) toRicetta(trip); break;
     case 'from-ricetta': if (trip) fromRicetta(trip); break;
     case 'edit-trip-task': if (rec) editTripTask(rec); break;
-    case 'del-trip-task': if (rec) {
-      const keep = { ...rec };
-      await Store.remove(rec);
-      toast('Verwijderd', { icon: ICON.trash, sub: keep.name, label: 'Herstel', fn: () => Store.save({ ...keep, deleted: false }) });
-    } break;
+    case 'del-trip-task': if (rec) await removeWithUndo(rec); break;
     case 'filter-menu': ui.filterOpen = !ui.filterOpen; render(); break;
     case 'hide-done': ui.hideDone = !ui.hideDone; ls.set('paklijst-hide-done', ui.hideDone); render(); break;
     case 'hide-trailer': ui.hideTrailer = !ui.hideTrailer; ls.set('paklijst-hide-trailer', ui.hideTrailer); render(); break;
@@ -1709,6 +1705,86 @@ const Drag = (() => {
   addEventListener('click', e => { if (suppressClick) { suppressClick = false; e.stopPropagation(); e.preventDefault(); } }, true);
 
   return { active: () => !!d };
+})();
+
+/* ---------- Naar links vegen om te verwijderen ---------- */
+// Werkt op elke regel van een lijst: op de reis en in de standaardlijsten. Kort vegen veert terug;
+// ver genoeg vegen verwijdert, met een knop om het te herstellen.
+
+async function removeWithUndo(rec) {
+  const keep = { ...rec };
+  await Store.remove(rec);
+  toast('Verwijderd', { icon: ICON.trash, sub: keep.name, label: 'Herstel', fn: () => Store.save({ ...keep, deleted: false }) });
+}
+
+const Swipe = (() => {
+  const LOCK = 10, FAR = 0.35, ANIM = 180;   // FAR: deel van de breedte vanaf waar loslaten verwijdert
+  let start = null, s = null, busy = false, suppressClick = false;
+
+  const point = e => e.touches ? e.touches[0] || e.changedTouches[0] : e;
+
+  function down(e) {
+    suppressClick = false;
+    if (e.touches && e.touches.length > 1) { start = null; if (s) release(false); return; }   // knijpen
+    if (busy || s || (!e.touches && e.button !== 0)) return;
+    const li = e.target.closest('ul.rows > li[data-id]');
+    if (!li) return;
+    const p = point(e);
+    start = { li, x: p.clientX, y: p.clientY };
+  }
+
+  function move(e) {
+    if (!start || Drag.active()) return;
+    const p = point(e);
+    const dx = p.clientX - start.x, dy = p.clientY - start.y;
+    if (!s) {
+      if (Math.abs(dx) < LOCK && Math.abs(dy) < LOCK) return;
+      if (dx > 0 || Math.abs(dx) < Math.abs(dy) * 1.3) { start = null; return; }   // scrollen of naar rechts
+      s = { li: start.li, width: start.li.offsetWidth, far: false };
+      ui.dragging = true;
+      suppressClick = true;
+      s.li.classList.add('swiping');
+    }
+    if (e.cancelable) e.preventDefault();   // tijdens het vegen niet scrollen
+    const x = Math.min(0, dx);
+    const far = -x > s.width * FAR;
+    if (far !== s.far) {
+      s.far = far;
+      s.li.classList.toggle('far', far);
+      if (far && navigator.vibrate) navigator.vibrate(8);
+    }
+    s.li.style.transform = `translateX(${x}px)`;
+  }
+
+  function release(ok) {
+    const { li, far } = s, rec = Store.get(li.dataset.id);
+    const gone = ok && far && rec;
+    s = null; start = null; busy = true;
+    li.classList.add('settle');
+    li.style.transform = gone ? 'translateX(-100%)' : 'translateX(0)';
+    setTimeout(async () => {
+      li.classList.remove('swiping', 'settle', 'far');
+      if (!gone) li.style.transform = '';
+      busy = false; ui.dragging = false; suppressClick = false;
+      const later = ui.renderLater;
+      ui.renderLater = false;
+      if (gone) await removeWithUndo(rec);
+      else if (later) render();
+    }, ANIM);
+  }
+
+  const up = () => { if (s) release(true); start = null; };
+  const cancel = () => { if (s) release(false); start = null; };
+
+  addEventListener('touchstart', down, { passive: true });
+  addEventListener('touchmove', move, { passive: false });
+  addEventListener('touchend', up);
+  addEventListener('touchcancel', cancel);
+  addEventListener('mousedown', e => { if (!e.sourceCapabilities?.firesTouchEvents) down(e); });
+  addEventListener('mousemove', e => { if (!e.sourceCapabilities?.firesTouchEvents) move(e); });
+  addEventListener('mouseup', up);
+  // geen tik (afvinken of wijzigen) na het vegen
+  addEventListener('click', e => { if (suppressClick) { suppressClick = false; e.stopPropagation(); e.preventDefault(); } }, true);
 })();
 
 // Nieuwe volgorde (en eventueel nieuwe categorie of nieuw moment) bewaren. Regels die nu verborgen zijn

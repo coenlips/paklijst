@@ -434,6 +434,14 @@ li.dragging .check { transform: scale(1.02); }
 body.is-dragging { -webkit-user-select: none; user-select: none; }
 body.is-dragging .group { overflow: visible; }
 
+/* Naar links vegen om te verwijderen: het rode vlak hangt rechts aan de regel vast */
+.rows > li[data-id], .rows > li[data-id] * { touch-action: pan-y pinch-zoom; }
+.rows > li[data-id] { -webkit-user-select: none; user-select: none; }
+li.swiping { position: relative; }
+li.swiping::after { content: 'Verwijder'; position: absolute; top: 0; bottom: -1px; left: 100%; width: 100%; display: flex; align-items: center; padding-left: 18px; background: var(--muted); color: var(--card); font-size: 15px; font-weight: 700; }
+li.swiping.far::after { background: var(--danger); }
+li.swiping.settle { transition: transform .18s ease-out; }
+
 /* Nieuwe reis: alleen tonen wat bij de gekozen manier hoort */
 form:has(input[name="fromMode"][value="trip"]:checked) .from-base { display: none; }
 

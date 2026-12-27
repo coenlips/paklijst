@@ -718,6 +718,67 @@ test('volgorde veranderen door te slepen (reis en standaardlijst)', async ({ pag
   expect(errors).toEqual([]);
 });
 
+// Eén vinger over een regel vegen, met echte aanrakingen (dx, dy in pixels; from: waar op de regel, 0 tot 1)
+async function swipeRow(page, sel, dx, { dy = 0, from = 0.8, end = 'touchEnd' } = {}) {
+  const row = page.locator(sel).first();
+  await row.evaluate(el => el.scrollIntoView({ block: 'center' }));
+  await page.waitForTimeout(300);
+  const b = await row.boundingBox();
+  const x = b.x + b.width * from, y = b.y + b.height / 2;
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
+  await send('touchStart', [{ x, y }]);
+  for (let i = 1; i <= 10; i++) await send('touchMove', [{ x: x + dx * i / 10, y: y + dy * i / 10 }]);
+  await send(end, []);
+  await page.waitForTimeout(400);
+}
+
+test('naar links vegen verwijdert, met herstel (reis, kopen of doen en standaardlijst)', async ({ page }) => {
+  const errors = await openApp(page);
+  await newTrip(page);
+  const row = '.row:has(.name:text-is("Kuipzeil"))';
+  // kort vegen, naar rechts, scrollen of een onderbroken aanraking: er gebeurt niets
+  await swipeRow(page, row, -70);
+  await swipeRow(page, row, 200, { from: 0.2 });
+  await swipeRow(page, row, -60, { dy: -200 });
+  await swipeRow(page, row, -220, { end: 'touchCancel' });
+  await expect(page.locator(row)).toHaveCount(1);
+  await expect(page.locator('.row.checked, .sheet-wrap, .swiping')).toHaveCount(0);
+  // ver vegen: weg, zonder afvinken; ook als je op het potloodje begint
+  await swipeRow(page, row, -220, { from: 0.95 });
+  await expect(page.locator(row)).toHaveCount(0);
+  await expect(page.locator('.row.checked, .sheet-wrap')).toHaveCount(0);
+  await expect(page.locator('#toast')).toContainText('Kuipzeil');
+  // herstel zet hem terug op dezelfde plek
+  await page.click('#toast button');
+  await expect(page.locator('.row .name').nth(4)).toHaveText('Kuipzeil');
+  // zonder herstel blijft hij weg
+  await swipeRow(page, row, -220);
+  await page.reload();
+  await expect(page.locator('.row', { hasText: 'Disselslot' })).toHaveCount(1);
+  await expect(page.locator(row)).toHaveCount(0);
+  // gewone tik werkt nog, en ook tijdens zoeken kun je vegen
+  await page.click('.row:has-text("Disselslot") .check');
+  await expect(page.locator('.row.checked')).toHaveCount(1);
+  await page.fill('#tripSearch', 'Hamer');
+  await swipeRow(page, '.row:has(.name:text-is("Hamer"))', -220);
+  await expect(page.locator('.row')).toHaveCount(0);
+
+  // nog kopen of doen
+  await page.goto(page.url() + '/vouwwagen');
+  const task = '.row:has(.name:text-is("Auto wassen"))';
+  await swipeRow(page, task, -220);
+  await expect(page.locator(task)).toHaveCount(0);
+
+  // standaardlijst: het verwijderen op de reis had daar geen invloed
+  await page.goto('/#/lijst/tpl-std');
+  await expect(page.locator(row)).toHaveCount(1);
+  await swipeRow(page, row, -220);
+  await expect(page.locator(row)).toHaveCount(0);
+  await expect(page.locator('.sheet-wrap')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('service worker: alle bestanden bestaan', async ({ page, request }) => {
   await page.goto('/');
   const files = await page.evaluate(async () => {
