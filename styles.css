@@ -360,6 +360,7 @@ html, body, button, a, label, input, select, textarea { touch-action: manipulati
   transform: translateY(16px); padding: 10px 10px 10px 14px; border-radius: 16px; box-shadow: 0 8px 24px rgba(0, 0, 0, .22);
 }
 .toast.has-action.show { transform: none; }
+.toast.has-action:not(.show) { pointer-events: none; }
 .snack-ic { flex: none; width: 34px; height: 34px; border-radius: 50%; background: rgba(255, 255, 255, .12); display: grid; place-items: center; }
 .snack-ic svg { width: 19px; height: 19px; }
 .snack-tx { flex: 1; min-width: 0; line-height: 1.25; }
@@ -433,6 +434,17 @@ li.dragging { pointer-events: none; position: relative; z-index: 30; background:
 li.dragging .check { transform: scale(1.02); }
 body.is-dragging { -webkit-user-select: none; user-select: none; }
 body.is-dragging .group { overflow: visible; }
+
+/* Vegen: links verwijderen, rechts naar 'Nog kopen'. Het gekleurde vlak hangt naast de regel vast */
+.rows > li[data-id], .rows > li[data-id] * { touch-action: pan-y pinch-zoom; }
+.rows > li[data-id] { -webkit-user-select: none; user-select: none; }
+li.swiping { position: relative; }
+li.swiping::after { position: absolute; top: 0; bottom: -1px; width: 100%; display: flex; align-items: center; box-sizing: border-box; padding: 0 18px; background: var(--muted); color: var(--card); font-size: 15px; font-weight: 700; }
+li.to-del::after { content: 'Verwijder'; left: 100%; }
+li.to-buy::after { content: '🛒 Nog kopen'; right: 100%; justify-content: flex-end; }
+li.to-del.far::after { background: var(--danger); }
+li.to-buy.far::after { background: var(--green); }
+li.swiping.settle { transition: transform .18s ease-out; }
 
 /* Nieuwe reis: alleen tonen wat bij de gekozen manier hoort */
 form:has(input[name="fromMode"][value="trip"]:checked) .from-base { display: none; }

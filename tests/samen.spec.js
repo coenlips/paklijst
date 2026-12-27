@@ -95,3 +95,34 @@ test('verkeerd wachtwoord geeft een melding', async ({ browser }) => {
   await expect(page.locator('#toast')).toContainText('Verkeerd wachtwoord');
   await ctx.close();
 });
+
+test('naar rechts vegen op de ene telefoon: de andere ziet het bij Nog kopen, en herstel ook', async ({ browser }) => {
+  const server = fakeServer();
+  const a = await phone(browser, server);
+  const b = await phone(browser, server);
+  await expect(a.page.locator('#toast')).toContainText('Gekoppeld!');   // anders vervangt die melding straks de herstelbalk
+  await a.page.goto('/#/');
+  await a.page.click('#addBtn');
+  await a.page.click('.sheet .link.strong');
+  await expect(a.page).toHaveURL(/#\/reis\//);
+
+  const row = a.page.locator('.row:has(.name:text-is("Kuipzeil"))');
+  await row.evaluate(el => el.scrollIntoView({ block: 'center' }));
+  await a.page.waitForTimeout(300);
+  const box = await row.boundingBox();
+  const x = box.x + box.width * 0.2, y = box.y + box.height / 2;
+  const cdp = await a.ctx.newCDPSession(a.page);
+  const send = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  await send('touchStart', [{ x, y }]);
+  for (let i = 1; i <= 10; i++) await send('touchMove', [{ x: x + 20 * i, y }]);
+  await send('touchEnd', []);
+  await expect(a.page.locator('#toast')).toContainText('Bij Nog kopen gezet');
+
+  const opB = () => b.page.evaluate(() => Store.list('tripTask', t => t.phase === 'kopen' && t.name === 'Kuipzeil').length);
+  const sync = async () => { for (const p of [a, b]) await p.page.evaluate(() => Sync.syncNow()); };
+  await expect.poll(async () => { await sync(); return opB(); }).toBe(1);
+  await a.page.click('#toast button');
+  await expect.poll(async () => { await sync(); return opB(); }).toBe(0);   // het herstel wordt net na de tik opgeslagen
+  expect([...a.errors, ...b.errors]).toEqual([]);
+  await a.ctx.close(); await b.ctx.close();
+});
