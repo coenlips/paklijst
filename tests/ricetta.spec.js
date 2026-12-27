@@ -282,3 +282,35 @@ test('uit Ricetta afgevinkt gaat niet nog een keer terug; niet verstuurd en afge
   await flush(page);
   expect(sent.length).toBe(1);
 });
+
+test('uitvinken en meteen verwijderen: in Ricetta ook weg', async ({ page }) => {
+  const { sent } = await open(page);
+  const id = await add(page, 'Waslijn');
+  await flush(page);
+  const tick = async on => {
+    await page.click('.row:has-text("Waslijn") .check');
+    await expect.poll(async () => (await get(page, id)).checked).toBe(on);
+  };
+  await tick(true);
+  await flush(page);   // in Ricetta nu afgevinkt
+  await tick(false);
+  await page.evaluate(id => Store.remove(Store.get(id)), id);   // nog vóór het opnieuw sturen
+  await flush(page);
+  expect(sent.slice(2).flatMap(d => d.remove || [])).toContain(id);
+});
+
+test('uitgevinkt en nog niet doorgegeven: het oude vinkje in Ricetta zet het hier niet terug', async ({ page }) => {
+  const { sent, status } = await open(page);
+  const id = await add(page, 'Paracord');
+  await flush(page);
+  // de andere telefoon gaf het afvinken door, maar dat weten wij nog niet
+  await page.evaluate(id => Store.save({ ...Store.get(id), checked: true, checkedAt: Date.now() - 9000 }), id);
+  status.checked = [id];
+  await page.click('.row:has-text("Paracord") .check');
+  await expect.poll(async () => (await get(page, id)).checked).toBe(false);
+  await fromR(page);
+  expect((await get(page, id)).checked).toBe(false);
+  await flush(page);
+  expect(sent.at(-1).items).toEqual([{ text: 'Paracord', ref: id }]);
+  await expect(page.locator('.row', { hasText: 'Paracord' })).toContainText('in Ricetta');
+});

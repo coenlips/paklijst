@@ -38,6 +38,7 @@ async function phone(browser, server) {
   await page.fill('#loginForm input', 'kampeer');
   await page.click('#loginForm button');
   await expect(page.locator('#view')).toContainText('Gekoppeld');
+  await page.evaluate(() => Sync.syncNow());
   return { page, errors, ctx };
 }
 
@@ -157,5 +158,35 @@ test('verwijderd op de ene telefoon terwijl de andere het naar Ricetta stuurt: b
   expect(sent.at(-1).remove).toEqual([id]);
   await b.page.evaluate(() => Sync.syncNow());
   expect(await b.page.evaluate(id => Store.get(id), id)).toBe(null);
+  await a.ctx.close(); await b.ctx.close();
+});
+
+test('afgevinkt en meteen teruggedraaid: de andere telefoon laat het in Ricetta niet afgevinkt achter', async ({ browser }) => {
+  const server = fakeServer();
+  const a = await phone(browser, server), b = await phone(browser, server);
+  const sent = [];
+  for (const p of [a, b]) {
+    await p.ctx.route('https://api.ricetta-app.nl/**', async route => {
+      const cors = { status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"ok":true}' };
+      if (!route.request().url().includes('shopping_status')) sent.push(JSON.parse(new URLSearchParams(route.request().postData()).get('data')));
+      await route.fulfill(cors);
+    });
+    await p.page.evaluate(() => ls.set('paklijst-ricetta-key', 'a'.repeat(32)));
+  }
+  await a.page.evaluate(async () => {
+    await Store.save([{ id: 'r1', type: 'trip', name: 'Zomer', people: [], templates: [] }, { id: 't1', type: 'tripTask', tripId: 'r1', phase: 'kopen', name: 'Zout', order: 1, checked: false, ricettaAuto: true }]);
+    await RicettaAuto.flush();
+    await Sync.syncNow();
+  });
+  await b.page.evaluate(() => Sync.syncNow());
+  const set = checked => a.page.evaluate(async checked => { await Store.save({ ...Store.get('t1'), checked }); await Sync.syncNow(); }, checked);
+  await set(true);
+  await b.page.evaluate(() => Sync.syncNow());
+  await set(false);                                  // per ongeluk: meteen terug
+  await b.page.evaluate(() => RicettaAuto.flush());  // zijn wachttijd is om voordat hij weer bij de server keek
+  for (const p of [a, b, a]) await p.page.evaluate(() => Sync.syncNow());
+  for (const p of [a, b]) await p.page.evaluate(() => RicettaAuto.flush());
+  const last = sent.filter(d => (d.items || []).some(i => i.ref === 't1') || (d.remove || []).includes('af_t1')).at(-1);
+  expect(last.items?.[0].ref).toBe('t1');            // het laatste wat Ricetta hoort: staat open
   await a.ctx.close(); await b.ctx.close();
 });
