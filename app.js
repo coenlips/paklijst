@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.21.0';
+const APP_VERSION = '1.22.0';
 
 /* ---------- Hulpjes ---------- */
 
@@ -376,6 +376,7 @@ const ICON = {
   check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   chevron: '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',
   edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>',
+  basket: '<svg viewBox="0 0 24 24"><path d="M3 10h18l-2 10H5L3 10zM8 10l3-6M16 10l-3-6M9 15l2.2 2.2L15.2 13"/></svg>',
   x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   fold: '<svg viewBox="0 0 24 24"><path d="M7 4l5 5 5-5M7 20l5-5 5 5"/></svg>',
   unfold: '<svg viewBox="0 0 24 24"><path d="M7 9l5-5 5 5M7 15l5 5 5-5"/></svg>',
@@ -448,6 +449,7 @@ function viewTripItems(trip) {
 
   html += filterBar(all, travellers, field, progress(list));
 
+  const onBuy = buyNames(tripTasks(trip.id));
   const cats = categories();
   const known = new Set(cats.map(c => c.id));
   const groups = [...cats, { id: '_overig', name: 'Overig', icon: '📦' }];
@@ -463,7 +465,7 @@ function viewTripItems(trip) {
         <span class="gicon">${esc(c.icon || '📦')}</span><span class="gname">${esc(c.name)}</span>
         <span class="gcount">${cp.done === cp.total ? ICON.check : `${cp.done}/${cp.total}`}</span><span class="chev${closed ? '' : ' open'}">${ICON.chevron}</span>
       </button>
-      ${closed ? '' : rows.length ? `<ul class="rows"${q ? '' : ` data-drop="tripItem" data-owner="${trip.id}" data-group="${esc(c.id)}"`}>${rows.map(itemRow).join('')}</ul>` : `<p class="muted small pad">Alles ingepakt.</p>`}
+      ${closed ? '' : rows.length ? `<ul class="rows"${q ? '' : ` data-drop="tripItem" data-owner="${trip.id}" data-group="${esc(c.id)}"`}>${rows.map(r => itemRow(r, onBuy)).join('')}</ul>` : `<p class="muted small pad">Alles ingepakt.</p>`}
     </section>`;
   }
   if (!all.length) html += `<div class="empty"><p>Deze lijst is nog leeg. Voeg iets toe met de plusknop.</p></div>`;
@@ -548,11 +550,18 @@ function whoTags(owner, packer) {
   return (owner ? personChip(owner, true) : '') + (packer ? packerChip(packer) : owner ? '<span class="tag">🎒 niemand</span>' : '');
 }
 
-function itemRow(r) {
+// Vergelijkt een item met wat bij 'Nog kopen' staat. Alleen een aantal vooraan ('4× ') telt niet mee;
+// '2 persoons luchtbed' is iets anders dan '1 persoons luchtbed'
+const buyKey = n => String(n).trim().toLowerCase().replace(/^\d+\s*[x×]\s+/, '');
+const buyNames = tasks => new Set(tasks.filter(t => t.phase === 'kopen').map(t => buyKey(t.name)));
+// Mandje met vinkje achter de naam: staat bij Nog kopen (van deze reis of standaardlijst)
+const buyMark = (r, names) => names.has(buyKey(r.name)) ? `<span class="in-buy" role="img" aria-label="Staat bij Nog kopen" title="Staat bij Nog kopen">${ICON.basket}</span>` : '';
+
+function itemRow(r, names) {
   const by = r.checked && r.checkedBy && Store.get(r.checkedBy);
   return `<li class="row${r.checked ? ' checked' : ''}" data-id="${r.id}">
-    <button class="check" data-act="toggle" data-id="${r.id}" aria-pressed="${!!r.checked}" aria-label="${esc(r.name)}"><span class="box">${ICON.check}</span>
-      <span class="label"><span class="name">${qtyText(r)}${esc(r.name)}</span>
+    <button class="check" data-act="toggle" data-id="${r.id}" aria-pressed="${!!r.checked}" aria-label="${esc(r.name)}${names.has(buyKey(r.name)) ? ', staat bij Nog kopen' : ''}"><span class="box">${ICON.check}</span>
+      <span class="label"><span class="name">${qtyText(r)}${esc(r.name)}${buyMark(r, names)}</span>
       <span class="meta">${whoTags(ownerOf(r), r.personId)}${stayTag(r)}${r.note ? `<span class="note">${esc(r.note)}</span>` : ''}${by ? `<span class="by">✓ ${esc(by.name)}</span>` : ''}</span></span>
     </button>
     <button class="icon-btn edit" data-act="edit-trip-item" data-id="${r.id}" aria-label="Wijzig ${esc(r.name)}">${ICON.edit}</button>
@@ -630,6 +639,7 @@ function viewBase(tpl) {
       ${ui.assign ? `<p class="assign-hint">${af === 'owner' ? `Tik op wat <b>van ${esc(Store.get(ui.assign).name)}</b> is.` : `Tik op wat <b>${esc(Store.get(ui.assign).name)}</b> standaard inpakt.`} Nog een keer tikken haalt het weer weg.</p>` : ''}</div>`;
   }
   html += `<input type="search" id="baseSearch" class="search" placeholder="Zoeken in ${esc(tpl.name)}" value="${esc(ui.search)}" autocomplete="off">`;
+  const onBuy = buyNames(tplTasks(tpl.id));
   const cats = categories();
   const known = new Set(cats.map(c => c.id));
   for (const c of [...cats, { id: '_overig', name: 'Overig', icon: '📦' }]) {
@@ -638,7 +648,7 @@ function viewBase(tpl) {
     const key = tpl.id + 'base' + c.id, closed = !q && ui.collapsed.has(key);
     html += `<section class="group">
       <button class="group-head" data-act="collapse" data-v="${key}" aria-expanded="${!closed}"><span class="gicon">${esc(c.icon || '📦')}</span><span class="gname">${esc(c.name)}</span><span class="gcount">${list.length}</span><span class="chev${closed ? '' : ' open'}">${ICON.chevron}</span></button>
-      ${closed ? '' : `<ul class="rows"${q ? '' : ` data-drop="item" data-owner="${tpl.id}" data-group="${esc(c.id)}"`}>${list.map(i => `<li data-id="${i.id}" class="row plain${ui.assign && !i.perPerson && (af === 'owner' ? ownersOf(i).includes(ui.assign) : i.packer === ui.assign) ? ' assigned' : ''}"><button class="check" data-act="${ui.assign ? 'assign-item' : 'edit-item'}" data-id="${i.id}"><span class="label"><span class="name">${qtyText(i)}${esc(i.name)}</span>
+      ${closed ? '' : `<ul class="rows"${q ? '' : ` data-drop="item" data-owner="${tpl.id}" data-group="${esc(c.id)}"`}>${list.map(i => `<li data-id="${i.id}" class="row plain${ui.assign && !i.perPerson && (af === 'owner' ? ownersOf(i).includes(ui.assign) : i.packer === ui.assign) ? ' assigned' : ''}"><button class="check" data-act="${ui.assign ? 'assign-item' : 'edit-item'}" data-id="${i.id}"><span class="label"><span class="name">${qtyText(i)}${esc(i.name)}${buyMark(i, onBuy)}</span>
         <span class="meta">${i.perPerson ? '<span class="tag">👤 per persoon</span>' : tplWho(i)}${stayTag(i)}${i.weather ? `<span class="tag">${WEATHER[i.weather].icon} ${i.weather}</span>` : ''}</span></span></button></li>`).join('')}
         ${c.id === '_overig' ? '' : `<li class="row add"><button class="check" data-act="new-item" data-v="${c.id}"><span class="label muted">+ Toevoegen aan ${esc(c.name)}</span></button></li>`}</ul>`}
     </section>`;
@@ -1722,9 +1732,7 @@ async function removeWithUndo(rec) {
 async function copyToBuy(item) {
   const onTrip = item.type === 'tripItem';
   const name = (item.qty > 1 ? `${item.qty}× ` : '') + item.name;
-  // alleen een aantal vooraan ('4× ') telt niet mee; '2 persoons luchtbed' is iets anders dan '1 persoons luchtbed'
-  const key = n => String(n).trim().toLowerCase().replace(/^\d+\s*[x×]\s+/, '');
-  const same = (onTrip ? tripTasks(item.tripId) : tplTasks(tplOf(item))).filter(t => t.phase === 'kopen' && key(t.name) === key(item.name));
+  const same = (onTrip ? tripTasks(item.tripId) : tplTasks(tplOf(item))).filter(t => t.phase === 'kopen' && buyKey(t.name) === buyKey(item.name));
   if (same.some(t => !t.checked)) return toast(`${item.name} staat al bij Nog kopen.`);
   const old = same[0] && { ...same[0] };
   const rec = old ? { ...old, name, note: item.note || old.note || '', checked: false, checkedBy: null, checkedAt: null, ricettaDone: false, ricettaAt: null }

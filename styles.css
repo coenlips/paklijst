@@ -198,6 +198,9 @@ main { max-width: 720px; margin: 0 auto; padding: 14px 14px 40px; }
 .tag.trailer { background: var(--orange-soft); }
 .note { color: var(--muted); }
 .by { color: var(--green); font-weight: 600; }
+/* mandje met vinkje: staat bij Nog kopen */
+.in-buy { display: inline-block; vertical-align: -4px; margin-left: 8px; color: var(--green); }
+.in-buy svg { display: block; width: 20px; height: 20px; }
 .row .edit { color: var(--muted); margin-right: 4px; }
 .row .edit svg { width: 19px; height: 19px; }
 

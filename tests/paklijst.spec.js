@@ -937,3 +937,34 @@ test('vegen naar Nog kopen: een afgevinkte taak komt terug met het aantal van nu
   expect(await kopen(page, 'Zaklamp')).toEqual(['6× Zaklamp']);
   expect(errors).toEqual([]);
 });
+
+test('mandje achter een item dat bij Nog kopen staat (reis en standaardlijst)', async ({ page }) => {
+  const errors = await openApp(page);
+  await newTrip(page);
+  const row = name => page.locator(`.row:has(.name:text-is("${name}"))`);
+  const right = name => swipeRow(page, `.row:has(.name:text-is("${name}"))`, 200, { from: 0.2 });
+  // Koffie staat al op de vaste lijst Nog kopen, Kuipzeil niet
+  await expect(row('Koffie').locator('.in-buy svg')).toBeVisible();
+  await expect(row('Kuipzeil').locator('.in-buy')).toHaveCount(0);
+  await right('Kuipzeil');
+  await expect(row('Kuipzeil').locator('.in-buy svg')).toBeVisible();
+  await expect(row('Kuipzeil').locator('.check')).toHaveAttribute('aria-label', 'Kuipzeil, staat bij Nog kopen');
+  // herstel haalt het mandje weg
+  await page.click('#toast button');
+  await expect(row('Kuipzeil').locator('.in-buy')).toHaveCount(0);
+  // van Nog kopen verwijderd: mandje ook weg
+  const trip = page.url();
+  await right('Kuipzeil');
+  await page.goto(trip + '/vouwwagen');
+  await expect(page.locator('.in-buy')).toHaveCount(0);
+  await row('Kuipzeil').locator('.del').click();
+  await page.goto(trip);
+  await expect(row('Disselslot')).toHaveCount(1);
+  await expect(row('Kuipzeil').locator('.in-buy')).toHaveCount(0);
+  // standaardlijst: kijkt naar de checklist van die lijst
+  await page.goto('/#/lijst/tpl-std');
+  await expect(row('Luifel').locator('.in-buy')).toHaveCount(0);
+  await right('Luifel');
+  await expect(row('Luifel').locator('.in-buy svg')).toBeVisible();
+  expect(errors).toEqual([]);
+});
