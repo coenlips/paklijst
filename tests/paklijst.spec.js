@@ -469,9 +469,8 @@ test('nog kopen of doen: zelf iets bijzetten en boodschappen naar Ricetta', asyn
   const sent = [];
   let status = { checked: [], open: [], pending: [], gone: [] };
   await page.route('https://api.ricetta-app.nl/**', async route => {
-    const body = JSON.parse(route.request().postData());
     const status_ = route.request().url().includes('shopping_status');
-    if (!status_) sent.push(body);
+    if (!status_) { const f = new URLSearchParams(route.request().postData()); sent.push({ key: f.get('key'), data: JSON.parse(f.get('data')) }); }
     await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(status_ ? { ok: true, ...status } : { ok: true }) });
   });
   await newTrip(page);
