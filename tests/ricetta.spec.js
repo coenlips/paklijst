@@ -243,3 +243,42 @@ test('naam gewijzigd terwijl het in Ricetta net gekocht is: hier afvinken, niet 
   expect(sent.length).toBe(1);
   expect(await get(page, id)).toMatchObject({ checked: true });
 });
+
+test('hier afvinken: ook in Ricetta; weer uitvinken zet het daar weer open', async ({ page }) => {
+  const { sent } = await open(page);
+  const id = await add(page, 'Klapkrukje');
+  await flush(page);
+  const tick = async on => {
+    await page.click('.row:has-text("Klapkrukje") .check');
+    await expect.poll(async () => (await get(page, id)).checked).toBe(on);
+  };
+  await tick(true);
+  await expect.poll(() => sent.length, { timeout: 12000 }).toBe(2);   // vanzelf
+  expect(sent[1].remove).toEqual(['af_' + id]);
+  await flush(page);
+  expect(sent.length).toBe(2);
+  await tick(false);
+  await flush(page);
+  expect(sent.length).toBe(3);
+  expect(sent[2].items).toEqual([{ text: 'Klapkrukje', ref: id }]);
+  // per ongeluk en meteen terug: Ricetta merkt er niets van
+  await tick(true); await tick(false);
+  await flush(page);
+  expect(sent.length).toBe(3);
+  // nog eens afvinken werkt ook na het opnieuw sturen
+  await tick(true);
+  await flush(page);
+  expect(sent[3].remove).toEqual(['af_' + id]);
+});
+
+test('uit Ricetta afgevinkt gaat niet nog een keer terug; niet verstuurd en afgevinkt gaat nergens heen', async ({ page }) => {
+  const { sent, status } = await open(page);
+  const a = await add(page, 'Zout');
+  await flush(page);
+  status.checked = [a];
+  await fromR(page);
+  const b = await add(page, 'Peper');
+  await page.evaluate(id => Store.save({ ...Store.get(id), checked: true }), b);
+  await flush(page);
+  expect(sent.length).toBe(1);
+});
