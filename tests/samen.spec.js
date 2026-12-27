@@ -190,3 +190,53 @@ test('afgevinkt en meteen teruggedraaid: de andere telefoon laat het in Ricetta 
   expect(last.items?.[0].ref).toBe('t1');            // het laatste wat Ricetta hoort: staat open
   await a.ctx.close(); await b.ctx.close();
 });
+
+// Twee telefoons met deelsleutel; 't1' staat open in Ricetta. status = wat Ricetta over de regels meldt
+async function linked(browser) {
+  const server = fakeServer(), sent = [], status = {};
+  const a = await phone(browser, server), b = await phone(browser, server);
+  for (const p of [a, b]) {
+    await p.ctx.route('https://api.ricetta-app.nl/**', async route => {
+      const asks = route.request().url().includes('shopping_status');
+      if (!asks) sent.push(JSON.parse(new URLSearchParams(route.request().postData()).get('data')));
+      await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ ok: true, ...(asks ? status : {}) }) });
+    });
+    await p.page.evaluate(() => ls.set('paklijst-ricetta-key', 'a'.repeat(32)));
+  }
+  await a.page.evaluate(async () => {
+    await Store.save([{ id: 'r1', type: 'trip', name: 'Zomer', people: [], templates: [] }, { id: 't1', type: 'tripTask', tripId: 'r1', phase: 'kopen', name: 'Zout', order: 1, checked: false, ricettaAuto: true }]);
+    await RicettaAuto.flush();
+    await Sync.syncNow();
+  });
+  await b.page.evaluate(() => Sync.syncNow());
+  return { a, b, sent, status, close: async () => { await a.ctx.close(); await b.ctx.close(); } };
+}
+
+test('op de ene telefoon verwijderd of afgevinkt: kijkt de andere in Ricetta, dan komt het niet terug', async ({ browser }) => {
+  const { a, b, status, close } = await linked(browser);
+  await a.page.evaluate(async () => { await Store.save({ ...Store.get('t1'), checked: true, checkedBy: 'anna' }); await Sync.syncNow(); });
+  status.checked = ['t1'];
+  await b.page.evaluate(() => fromRicetta(Store.get('r1')));
+  expect(await b.page.evaluate(() => { const t = Store.get('t1'); return [t.checkedBy, !!t.ricettaDone]; })).toEqual(['anna', false]);
+  await a.page.evaluate(async () => { await Store.save({ ...Store.get('t1'), checked: false }); await Sync.syncNow(); });
+  await b.page.evaluate(() => Sync.syncNow());
+  await a.page.evaluate(async () => { await Store.remove(Store.get('t1')); await Sync.syncNow(); });
+  status.checked = []; status.gone = ['t1'];
+  await b.page.evaluate(() => fromRicetta(Store.get('r1')));
+  for (const p of [b, a]) {
+    await p.page.evaluate(() => Sync.syncNow());
+    expect(await p.page.evaluate(() => Store.get('t1'))).toBe(null);
+  }
+  await close();
+});
+
+test('app gaat dicht: alleen een vinkje van deze telefoon gaat nog mee, niet dat van de andere', async ({ browser }) => {
+  const { a, b, sent, close } = await linked(browser);
+  await a.page.evaluate(async () => { await Store.save({ ...Store.get('t1'), checked: true }); await Sync.syncNow(); });
+  await b.page.evaluate(() => Sync.syncNow());
+  await b.page.evaluate(() => RicettaAuto.flush({ keepalive: true }));
+  expect(sent.length).toBe(1);
+  await a.page.evaluate(() => { tickedHere.add('t1'); return RicettaAuto.flush({ keepalive: true }); });
+  expect(sent.at(-1).remove).toEqual(['af_t1']);
+  await close();
+});

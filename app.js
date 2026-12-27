@@ -1198,6 +1198,7 @@ const RICETTA_KEY = 'paklijst-ricetta-key';
 // Was in Ricetta afgevinkt, maar is toch weer nodig: opnieuw sturen, dan staat dezelfde regel daar weer open
 // (ricettaAt blijft staan: verwijder je het meteen daarna, dan gaat het daar nog steeds weg)
 const reopened = { ricettaText: '-', ricettaAuto: true, ricettaAgain: true, ricettaChecked: false };
+const tickedHere = new Set();   // op deze telefoon afgevinkt sinds de app open is
 // Kan het daar afgevinkt staan? Ook als een andere telefoon het doorgaf en wij dat nog niet weten. Meteen teruggetikt: nee.
 const tickedThere = r => r.ricettaDone || r.ricettaChecked || (r.ricettaAt && r.checked && Date.now() - (r.checkedAt || 0) > 4000);
 // Gewijzigd of versleept naar een ander moment: nieuw bij Nog kopen gaat vanzelf mee, weg bij Nog kopen niet meer
@@ -1272,13 +1273,17 @@ const RicettaAuto = (() => {
   // Hier afgevinkt: daar ook. Gaat mee als 'remove' met af_ voor het id; Ricetta vinkt dan af in plaats van weg te halen
   // (zo hoeft het bestand op de server er niets van te weten).
   async function checks(k, keepalive) {
-    // Eerst bijwerken: misschien is het op de andere telefoon al weer uitgevinkt
-    if (!keepalive && toCheck().length) await Sync.syncNow().catch(() => {});
-    for (const part of inParts(toCheck())) {
+    if (!toCheck().length) return;
+    // Eerst bijwerken: misschien is het op de andere telefoon al weer uitgevinkt. Kan dat niet (de app gaat net dicht),
+    // dan alleen doorgeven wat op deze telefoon is afgevinkt.
+    const fresh = !keepalive && await Sync.syncNow().then(() => true, () => false);
+    const list = toCheck().filter(t => fresh || tickedHere.has(t.id));
+    for (const part of inParts(list)) {
       await ricettaPost(k, { remove: part.map(t => 'af_' + t.id) }, keepalive);
       // Intussen weer uitgevinkt? Dan staat het in Ricetta nu afgevinkt en moet het weer open
       await Store.mark(part.map(t => t.id), r => r.deleted || !r.ricettaAt ? null : r.checked ? { ricettaChecked: true } : reopened);
     }
+    if (!keepalive && !fresh && toCheck().length) throw new Error('Nog niet bijgewerkt');   // straks nog een keer
   }
   async function flush({ keepalive = false } = {}) {
     clearTimeout(timer);
@@ -1330,11 +1335,15 @@ async function toRicetta(trip) {
 let ricettaBusy = false, ricettaLast = 0;
 async function fromRicetta(trip, { quiet = false } = {}) {
   const key = ls.get(RICETTA_KEY, '');
-  const sent = tripTasks(trip.id).filter(t => t.ricettaAt && !t.checked && !t.ricettaAgain);   // Again: moet daar nog open worden gezet
-  if (!key || !sent.length || ricettaBusy) return;
+  const open = () => tripTasks(trip.id).filter(t => t.ricettaAt && !t.checked && !t.ricettaAgain);   // Again: moet daar nog open worden gezet
+  if (!key || !open().length || ricettaBusy) return;
   if (quiet && Date.now() - ricettaLast < 20000) return;
   ricettaBusy = true; ricettaLast = Date.now();
   try {
+    // Eerst bijwerken: wat op de andere telefoon al is afgevinkt of verwijderd, moet hier niet opnieuw worden afgevinkt
+    await Sync.syncNow();
+    const sent = open();
+    if (!sent.length) return;
     const d = await ricettaStatus(key, sent.map(t => t.id));
     // Het hele lijstje is in Ricetta verwijderd: niet gekocht, dus open laten en niet vanzelf opnieuw sturen
     if (d.dropped?.length) await Store.mark(d.dropped, r => r.ricettaAt ? { ricettaAt: null, ricettaAuto: false } : null);
@@ -1641,6 +1650,7 @@ document.addEventListener('click', async e => {
       if (!rec) return;
       const checked = !rec.checked;
       if (navigator.vibrate) navigator.vibrate(8);
+      tickedHere[checked ? 'add' : 'delete'](rec.id);
       await Store.save({ ...rec, checked, checkedBy: checked ? (me()?.id || null) : null, checkedAt: checked ? Date.now() : null, ricettaDone: false, ...(!checked && tickedThere(rec) ? reopened : {}) });
       break;
     }
