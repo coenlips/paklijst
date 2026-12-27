@@ -232,3 +232,14 @@ test('hele blok opnieuw beginnen: wat al gekocht was gaat niet vanzelf opnieuw',
   await flush(page);
   expect(sent.length).toBe(1);
 });
+
+test('naam gewijzigd terwijl het in Ricetta net gekocht is: hier afvinken, niet opnieuw op de lijst', async ({ page }) => {
+  const { sent, status } = await open(page);
+  const id = await add(page, 'Zout');
+  await flush(page);
+  status.checked = [id];
+  await page.evaluate(id => Store.save({ ...Store.get(id), name: 'Zeezout' }), id);
+  await flush(page);
+  expect(sent.length).toBe(1);
+  expect(await get(page, id)).toMatchObject({ checked: true });
+});

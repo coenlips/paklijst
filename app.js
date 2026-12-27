@@ -1247,7 +1247,7 @@ const RicettaAuto = (() => {
   // Kwam een eerdere verzending wel aan maar is dat hier niet bewaard (app net afgesloten, of een andere telefoon stuurde het)
   // en is het intussen gekocht? Dan hier afvinken en niet opnieuw op de lijst zetten.
   async function alreadyBought(k) {
-    for (const part of inParts(toAdd().filter(t => !t.ricettaAt && !t.ricettaAgain))) {
+    for (const part of inParts(toAdd().filter(t => !t.ricettaAgain))) {
       const bought = new Set((await ricettaStatus(k, part.map(t => t.id))).checked || []);
       await Store.mark([...bought], r => r.deleted || r.checked ? null : { ricettaAt: Date.now(), checked: true, checkedBy: null, checkedAt: Date.now(), ricettaDone: true });
     }
@@ -1859,9 +1859,10 @@ async function removeWithUndo(rec) {
   const keep = { ...rec };
   await Store.remove(rec);
   toast('Verwijderd', { icon: ICON.trash, sub: keep.name, label: 'Herstel', fn: () => {
-    // al uit Ricetta gehaald: opnieuw sturen; anders staat het daar gewoon nog
+    // al uit Ricetta gehaald: opnieuw sturen; anders staat het daar waarschijnlijk nog. Ook dan voor de zekerheid nog een
+    // keer sturen (ricettaText '-'), want het weghalen kan zijn aangekomen zonder dat wij het weten. Dubbel wordt het nooit.
     const gone = keep.ricettaAt && !Store.map.get(keep.id)?.ricettaAt;
-    return Store.save({ ...keep, deleted: false, ...(gone ? { ricettaAt: null, ricettaAuto: true } : {}) });
+    return Store.save({ ...keep, deleted: false, ...(gone ? { ricettaAt: null, ricettaAuto: true } : keep.ricettaAt ? { ricettaText: '-' } : {}) });
   } });
 }
 
