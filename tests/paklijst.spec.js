@@ -898,3 +898,42 @@ test('naar rechts vegen zet een kopie bij Nog kopen (reis en standaardlijst)', a
   expect(await page.evaluate(() => tplTasks('tpl-std').filter(t => t.phase === 'kopen').map(t => t.name))).toContain('Luifel');
   expect(errors).toEqual([]);
 });
+
+// Item met een eigen naam (en aantal) bovenaan de reis
+const eigenItem = (page, velden) => page.evaluate(async v => {
+  const trip = Store.list('trip')[0];
+  await Store.save({ ...newTripItem(trip, { name: v.name, category: categories()[0].id, order: -1 }), sourceId: null, ...v });
+}, velden);
+const kopen = (page, woord) => page.evaluate(w => tripTasks(Store.list('trip')[0].id).filter(t => t.phase === 'kopen' && t.name.includes(w)).map(t => t.name), woord);
+
+test('vegen naar Nog kopen: een naam die met een getal begint, komt er niet dubbel bij en lijkt niet op een andere', async ({ page }) => {
+  const errors = await openApp(page);
+  await newTrip(page);
+  const right = tekst => swipeRow(page, `.row:has(.name:has-text("${tekst}"))`, 200, { from: 0.2 });
+  await eigenItem(page, { name: '5 liter jerrycan', qty: 2 });
+  await right('jerrycan');
+  await right('jerrycan');
+  expect.soft(await kopen(page, 'jerrycan')).toEqual(['2× 5 liter jerrycan']);
+  await eigenItem(page, { name: '1 persoons luchtbed' });
+  await eigenItem(page, { name: '2 persoons luchtbed' });
+  await right('1 persoons luchtbed');
+  await right('2 persoons luchtbed');
+  expect.soft((await kopen(page, 'luchtbed')).sort()).toEqual(['1 persoons luchtbed', '2 persoons luchtbed']);
+  expect(errors).toEqual([]);
+});
+
+test('vegen naar Nog kopen: een afgevinkte taak komt terug met het aantal van nu', async ({ page }) => {
+  const errors = await openApp(page);
+  await newTrip(page);
+  const right = () => swipeRow(page, '.row:has(.name:has-text("Zaklamp"))', 200, { from: 0.2 });
+  await eigenItem(page, { name: 'Zaklamp', qty: 3 });
+  await right();
+  await page.evaluate(async () => {
+    await Store.save({ ...Store.list('tripTask').find(t => t.name.includes('Zaklamp')), checked: true });
+    await Store.save({ ...Store.list('tripItem').find(i => i.name === 'Zaklamp'), qty: 6 });
+  });
+  await right();
+  await expect(page.locator('#toast')).toContainText('6× Zaklamp');
+  expect(await kopen(page, 'Zaklamp')).toEqual(['6× Zaklamp']);
+  expect(errors).toEqual([]);
+});

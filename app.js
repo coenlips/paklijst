@@ -1722,10 +1722,12 @@ async function removeWithUndo(rec) {
 async function copyToBuy(item) {
   const onTrip = item.type === 'tripItem';
   const name = (item.qty > 1 ? `${item.qty}× ` : '') + item.name;
-  const same = (onTrip ? tripTasks(item.tripId) : tplTasks(tplOf(item))).filter(t => t.phase === 'kopen' && sameName(t.name) === sameName(item.name));
+  // alleen een aantal vooraan ('4× ') telt niet mee; '2 persoons luchtbed' is iets anders dan '1 persoons luchtbed'
+  const key = n => String(n).trim().toLowerCase().replace(/^\d+\s*[x×]\s+/, '');
+  const same = (onTrip ? tripTasks(item.tripId) : tplTasks(tplOf(item))).filter(t => t.phase === 'kopen' && key(t.name) === key(item.name));
   if (same.some(t => !t.checked)) return toast(`${item.name} staat al bij Nog kopen.`);
   const old = same[0] && { ...same[0] };
-  const rec = old ? { ...old, checked: false, checkedBy: null, checkedAt: null, ricettaDone: false, ricettaAt: null }
+  const rec = old ? { ...old, name, note: item.note || old.note || '', checked: false, checkedBy: null, checkedAt: null, ricettaDone: false, ricettaAt: null }
     : onTrip ? { id: uid(), type: 'tripTask', tripId: item.tripId, sourceId: null, phase: 'kopen', name, note: item.note || '', order: 9000, checked: false }
     : { id: uid(), type: 'task', templateId: tplOf(item), phase: 'kopen', name, order: 9000 + Store.list('task').length };
   await Store.save(rec);
