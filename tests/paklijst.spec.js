@@ -739,7 +739,7 @@ test('naar links vegen verwijdert, met herstel (reis, kopen of doen en standaard
   const row = '.row:has(.name:text-is("Kuipzeil"))';
   // kort vegen, naar rechts, scrollen of een onderbroken aanraking: er gebeurt niets
   await swipeRow(page, row, -70);
-  await swipeRow(page, row, 200, { from: 0.2 });
+  await swipeRow(page, row, 70, { from: 0.2 });
   await swipeRow(page, row, -60, { dy: -200 });
   await swipeRow(page, row, -220, { end: 'touchCancel' });
   await expect(page.locator(row)).toHaveCount(1);
@@ -838,5 +838,63 @@ test('veiligheid: html in namen en pictogrammen wordt tekst, CSP laat de servers
   await expect(page.locator('#boef1, #boef2, #boef3')).toHaveCount(0);
   const styles = await page.evaluate(() => [...document.querySelectorAll('[style*="--pc"]')].map(e => e.getAttribute('style')).join(' '));
   expect(styles).not.toContain('url(');
+  expect(errors).toEqual([]);
+});
+
+test('vegen: als de herstelbalk weg is, doet een tik op die plek niets meer met het verwijderde item', async ({ page }) => {
+  const errors = await openApp(page);
+  await newTrip(page);
+  const row = '.row:has(.name:text-is("Disselslot"))';
+  await swipeRow(page, row, -220);
+  await expect(page.locator(row)).toHaveCount(0);
+  const knop = await page.locator('#toast button').boundingBox();
+  await expect(page.locator('#toast')).not.toHaveClass(/show/, { timeout: 8000 });
+  await page.waitForTimeout(400);   // uitfaden
+  await page.touchscreen.tap(knop.x + knop.width / 2, knop.y + knop.height / 2);
+  await page.waitForTimeout(400);
+  await expect(page.locator(row)).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('naar rechts vegen zet een kopie bij Nog kopen (reis en standaardlijst)', async ({ page }) => {
+  const errors = await openApp(page);
+  await newTrip(page);
+  const buy = () => page.evaluate(() => tripTasks(Store.list('trip')[0].id).filter(t => t.phase === 'kopen').map(t => t.name + (t.checked ? ' (af)' : '')));
+  const right = name => swipeRow(page, `.row:has(.name:text-is("${name}"))`, 200, { from: 0.2 });
+  const before = (await buy()).length;
+  await right('Kuipzeil');
+  expect(await buy()).toContain('Kuipzeil');
+  await expect(page.locator('#toast')).toContainText('Bij Nog kopen gezet');
+  // het item zelf blijft staan, niet afgevinkt
+  await expect(page.locator('.row:has(.name:text-is("Kuipzeil"))')).toHaveCount(1);
+  await expect(page.locator('.row.checked, .sheet-wrap, .swiping')).toHaveCount(0);
+  // nog een keer: niet dubbel
+  await right('Kuipzeil');
+  await expect(page.locator('#toast')).toContainText('staat al bij Nog kopen');
+  expect((await buy()).length).toBe(before + 1);
+  // aantal gaat mee; herstel haalt alleen de kopie weg
+  const chairs = '.row:has(.qty):has-text("4× Stoelen")';
+  await swipeRow(page, chairs, 200, { from: 0.2 });
+  expect(await buy()).toContain('4× Stoelen');
+  await page.click('#toast button');
+  await expect.poll(buy).not.toContain('4× Stoelen');
+  await expect(page.locator(chairs)).toHaveCount(1);
+
+  // al gekocht: staat weer open. Een taak zelf naar rechts vegen doet niets
+  const trip = page.url();
+  await page.goto(trip + '/vouwwagen');
+  await page.click('.row:has(.name:text-is("Kuipzeil")) .check');
+  expect(await buy()).toContain('Kuipzeil (af)');
+  await right('Kuipzeil');
+  expect(await buy()).toContain('Kuipzeil (af)');
+  await page.goto(trip);
+  await right('Kuipzeil');
+  expect(await buy()).toContain('Kuipzeil');
+  expect((await buy()).length).toBe(before + 1);
+
+  // standaardlijst: komt bij de checklist van die lijst
+  await page.goto('/#/lijst/tpl-std');
+  await right('Luifel');
+  expect(await page.evaluate(() => tplTasks('tpl-std').filter(t => t.phase === 'kopen').map(t => t.name))).toContain('Luifel');
   expect(errors).toEqual([]);
 });

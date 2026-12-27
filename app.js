@@ -1707,9 +1707,9 @@ const Drag = (() => {
   return { active: () => !!d };
 })();
 
-/* ---------- Naar links vegen om te verwijderen ---------- */
-// Werkt op elke regel van een lijst: op de reis en in de standaardlijsten. Kort vegen veert terug;
-// ver genoeg vegen verwijdert, met een knop om het te herstellen.
+/* ---------- Vegen: naar links verwijderen, naar rechts naar 'Nog kopen' ---------- */
+// Naar links werkt op elke regel van een lijst, naar rechts op spullen (niet op taken): op de reis en in
+// de standaardlijsten. Kort vegen veert terug; ver genoeg vegen doet het, met een knop om het te herstellen.
 
 async function removeWithUndo(rec) {
   const keep = { ...rec };
@@ -1717,8 +1717,23 @@ async function removeWithUndo(rec) {
   toast('Verwijderd', { icon: ICON.trash, sub: keep.name, label: 'Herstel', fn: () => Store.save({ ...keep, deleted: false }) });
 }
 
+// Zet een kopie bij 'Nog kopen' van dezelfde reis of standaardlijst; het item zelf blijft staan.
+// Staat het er al, dan komt het er niet dubbel bij; was het daar afgevinkt, dan staat het weer open.
+async function copyToBuy(item) {
+  const onTrip = item.type === 'tripItem';
+  const name = (item.qty > 1 ? `${item.qty}× ` : '') + item.name;
+  const same = (onTrip ? tripTasks(item.tripId) : tplTasks(tplOf(item))).filter(t => t.phase === 'kopen' && sameName(t.name) === sameName(item.name));
+  if (same.some(t => !t.checked)) return toast(`${item.name} staat al bij Nog kopen.`);
+  const old = same[0] && { ...same[0] };
+  const rec = old ? { ...old, checked: false, checkedBy: null, checkedAt: null, ricettaDone: false, ricettaAt: null }
+    : onTrip ? { id: uid(), type: 'tripTask', tripId: item.tripId, sourceId: null, phase: 'kopen', name, note: item.note || '', order: 9000, checked: false }
+    : { id: uid(), type: 'task', templateId: tplOf(item), phase: 'kopen', name, order: 9000 + Store.list('task').length };
+  await Store.save(rec);
+  toast(old ? 'Staat weer bij Nog kopen' : 'Bij Nog kopen gezet', { icon: '🛒', sub: name, label: 'Herstel', fn: () => old ? Store.save(old) : Store.remove(rec) });
+}
+
 const Swipe = (() => {
-  const LOCK = 10, FAR = 0.35, ANIM = 180;   // FAR: deel van de breedte vanaf waar loslaten verwijdert
+  const LOCK = 10, FAR = 0.35, ANIM = 180;   // FAR: deel van de breedte vanaf waar loslaten telt
   let start = null, s = null, busy = false, suppressClick = false;
 
   const point = e => e.touches ? e.touches[0] || e.changedTouches[0] : e;
@@ -1739,15 +1754,18 @@ const Swipe = (() => {
     const dx = p.clientX - start.x, dy = p.clientY - start.y;
     if (!s) {
       if (Math.abs(dx) < LOCK && Math.abs(dy) < LOCK) return;
-      if (dx > 0 || Math.abs(dx) < Math.abs(dy) * 1.3) { start = null; return; }   // scrollen of naar rechts
-      s = { li: start.li, width: start.li.offsetWidth, far: false };
+      const dir = Math.sign(dx), type = Store.get(start.li.dataset.id)?.type;
+      const can = dir < 0 || type === 'tripItem' || type === 'item';
+      // scrollen, een taak naar rechts, of de lijst is intussen opnieuw getekend
+      if (!can || !start.li.isConnected || Math.abs(dx) < Math.abs(dy) * 1.3) { start = null; return; }
+      s = { li: start.li, dir, width: start.li.offsetWidth, far: false };
       ui.dragging = true;
       suppressClick = true;
-      s.li.classList.add('swiping');
+      s.li.classList.add('swiping', dir < 0 ? 'to-del' : 'to-buy');
     }
     if (e.cancelable) e.preventDefault();   // tijdens het vegen niet scrollen
-    const x = Math.min(0, dx);
-    const far = -x > s.width * FAR;
+    const x = s.dir < 0 ? Math.min(0, dx) : Math.max(0, dx);
+    const far = Math.abs(x) > s.width * FAR;
     if (far !== s.far) {
       s.far = far;
       s.li.classList.toggle('far', far);
@@ -1757,19 +1775,22 @@ const Swipe = (() => {
   }
 
   function release(ok) {
-    const { li, far } = s, rec = Store.get(li.dataset.id);
-    const gone = ok && far && rec;
+    const { li, far, dir } = s, rec = Store.get(li.dataset.id);
+    const act = ok && far && rec, gone = act && dir < 0;
     s = null; start = null; busy = true;
     li.classList.add('settle');
     li.style.transform = gone ? 'translateX(-100%)' : 'translateX(0)';
     setTimeout(async () => {
-      li.classList.remove('swiping', 'settle', 'far');
+      li.classList.remove('swiping', 'to-del', 'to-buy', 'settle', 'far');
       if (!gone) li.style.transform = '';
       busy = false; ui.dragging = false; suppressClick = false;
       const later = ui.renderLater;
       ui.renderLater = false;
       if (gone) await removeWithUndo(rec);
-      else if (later) render();
+      else {
+        if (later) render();
+        if (act) await copyToBuy(rec);
+      }
     }, ANIM);
   }
 
