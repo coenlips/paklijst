@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.22.0';
+const APP_VERSION = '1.22.1';
 
 /* ---------- Hulpjes ---------- */
 
@@ -247,7 +247,7 @@ function missingFromBase(trip) {
   for (const t of Store.list('task', t => tpls.has(tplOf(t))).sort(byOrder)) {
     if (haveTask.has(t.id) || haveTask.has(key(t.phase, norm(t.name)))) continue;
     haveTask.add(t.id); haveTask.add(key(t.phase, norm(t.name)));
-    out.push({ id: uid(), type: 'tripTask', tripId: trip.id, sourceId: t.id, phase: t.phase, name: t.name, order: t.order, checked: false });
+    out.push({ id: uid(), type: 'tripTask', tripId: trip.id, sourceId: t.id, phase: t.phase, name: t.name, order: t.order, checked: false, ...(t.forItem ? { forItem: t.forItem } : {}) });
   }
   return out;
 }
@@ -553,7 +553,18 @@ function whoTags(owner, packer) {
 // Vergelijkt een item met wat bij 'Nog kopen' staat. Alleen een aantal vooraan ('4× ') telt niet mee;
 // '2 persoons luchtbed' is iets anders dan '1 persoons luchtbed'
 const buyKey = n => String(n).trim().toLowerCase().replace(/^\d+\s*[x×]\s+/, '');
-const buyNames = tasks => new Set(tasks.filter(t => t.phase === 'kopen').map(t => buyKey(t.name)));
+// Een taak bij Nog kopen onthoudt in forItem (een buyKey) voor welk item hij is. Zo hoort hij er nog bij
+// als je de naam van de taak aanpast. Oudere taken hebben geen forItem: daar telt alleen de naam.
+const buyKeys = t => t.forItem ? [t.forItem, buyKey(t.name)] : [buyKey(t.name)];
+const buyNames = tasks => new Set(tasks.filter(t => t.phase === 'kopen').flatMap(buyKeys));
+// Nieuwe naam voor een taak bij Nog kopen. Hoort de oude naam bij een item op dezelfde reis of standaardlijst,
+// dan onthoudt de taak dat item; anders blijft staan wat hij al onthield.
+function renameTask(t, name) {
+  const from = buyKey(t.name || '');
+  if (t.phase !== 'kopen' || buyKey(name) === from) return { name };
+  const items = t.type === 'tripTask' ? tripItems(t.tripId) : tplItems(tplOf(t));
+  return items.some(i => buyKey(i.name) === from) ? { name, forItem: from } : { name };
+}
 // De naam, met een mandje met vinkje erachter als het bij Nog kopen staat (van deze reis of standaardlijst).
 // Het mandje blijft op dezelfde regel als het laatste woord, behalve bij een heel lang woord: dat past anders niet.
 function nameWithBuy(r, names) {
@@ -1057,7 +1068,7 @@ function tripToTemplate(trip, tplId) {
   const tasks = tripTasks(trip.id).sort(byOrder).map((t, i) => {
     const keep = t.sourceId && old.has(t.sourceId) && old.get(t.sourceId).type === 'task' && !used.has(t.sourceId) ? t.sourceId : null;
     if (keep) used.add(keep);
-    return { ...(keep ? old.get(keep) : { id: uid(), type: 'task' }), templateId: tplId, name: t.name, phase: t.phase, order: i };
+    return { ...(keep ? old.get(keep) : { id: uid(), type: 'task' }), templateId: tplId, name: t.name, phase: t.phase, order: i, ...(t.forItem ? { forItem: t.forItem } : {}) };
   });
   const gone = [...old.values()].filter(r => !used.has(r.id)).map(r => ({ id: r.id, type: r.type, deleted: true }));
   return [...items, ...tasks, ...gone];
@@ -1145,7 +1156,7 @@ function addTripTask(trip) {
 function editTripTask(t) {
   const s = sheet('Wijzigen', tripTaskForm(Store.get(t.tripId), t), {
     danger: 'Van deze reis halen',
-    onSubmit: fd => Store.save({ ...t, name: fd.get('name').trim(), phase: fd.get('phase'), note: fd.get('note').trim() }),
+    onSubmit: fd => Store.save({ ...t, ...renameTask(t, fd.get('name').trim()), phase: fd.get('phase'), note: fd.get('note').trim() }),
   });
   s.onDanger(() => Store.remove(t));
 }
@@ -1406,7 +1417,7 @@ function editTask(t, phase) {
   const s = sheet(t ? 'Taak wijzigen' : 'Nieuwe taak', `<label>Taak<input name="name" required value="${esc(t?.name || '')}" autocomplete="off"></label>
     <label>Moment<select name="phase">${options(DEFAULTS.PHASES.map(p => [p.id, `${p.icon} ${p.name}`]), t?.phase || phase || 'vertrek')}</select></label>`, {
     danger: t ? 'Verwijderen' : null,
-    onSubmit: fd => Store.save({ ...(t || { id: uid(), type: 'task', templateId: route().id, order: 9000 + Store.list('task').length }), name: fd.get('name').trim(), phase: fd.get('phase') }),
+    onSubmit: fd => Store.save({ ...(t || { id: uid(), type: 'task', templateId: route().id, order: 9000 + Store.list('task').length }), ...renameTask(t || {}, fd.get('name').trim()), phase: fd.get('phase') }),
   });
   if (t) s.onDanger(() => Store.remove(t));
 }
@@ -1739,14 +1750,16 @@ async function removeWithUndo(rec) {
 async function copyToBuy(item) {
   const onTrip = item.type === 'tripItem';
   const name = (item.qty > 1 ? `${item.qty}× ` : '') + item.name;
-  const same = (onTrip ? tripTasks(item.tripId) : tplTasks(tplOf(item))).filter(t => t.phase === 'kopen' && buyKey(t.name) === buyKey(item.name));
+  const key = buyKey(item.name);
+  const same = (onTrip ? tripTasks(item.tripId) : tplTasks(tplOf(item))).filter(t => t.phase === 'kopen' && buyKeys(t).includes(key));
   if (same.some(t => !t.checked)) return toast(`${item.name} staat al bij Nog kopen.`);
   const old = same[0] && { ...same[0] };
-  const rec = old ? { ...old, name, note: item.note || old.note || '', checked: false, checkedBy: null, checkedAt: null, ricettaDone: false, ricettaAt: null }
-    : onTrip ? { id: uid(), type: 'tripTask', tripId: item.tripId, sourceId: null, phase: 'kopen', name, note: item.note || '', order: 9000, checked: false }
-    : { id: uid(), type: 'task', templateId: tplOf(item), phase: 'kopen', name, order: 9000 + Store.list('task').length };
+  const own = old && buyKey(old.name) !== key;   // zelf een andere naam gegeven: die blijft
+  const rec = old ? { ...old, name: own ? old.name : name, note: (own && old.note) || item.note || old.note || '', checked: false, checkedBy: null, checkedAt: null, ricettaDone: false, ricettaAt: null }
+    : onTrip ? { id: uid(), type: 'tripTask', tripId: item.tripId, sourceId: null, phase: 'kopen', name, forItem: key, note: item.note || '', order: 9000, checked: false }
+    : { id: uid(), type: 'task', templateId: tplOf(item), phase: 'kopen', name, forItem: key, order: 9000 + Store.list('task').length };
   await Store.save(rec);
-  toast(old ? 'Staat weer bij Nog kopen' : 'Bij Nog kopen gezet', { icon: '🛒', sub: name, label: 'Herstel', fn: () => old ? Store.save(old) : Store.remove(rec) });
+  toast(old ? 'Staat weer bij Nog kopen' : 'Bij Nog kopen gezet', { icon: '🛒', sub: rec.name, label: 'Herstel', fn: () => old ? Store.save(old) : Store.remove(rec) });
 }
 
 const Swipe = (() => {
