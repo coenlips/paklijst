@@ -856,17 +856,20 @@ test('vegen: als de herstelbalk weg is, doet een tik op die plek niets meer met 
   expect(errors).toEqual([]);
 });
 
+// Regel met precies deze naam (één woord), ook als er een mandje achter staat
+const named = name => `.row:has(.name:text-is("${name}"), .name > .with-buy:text-is("${name}"))`;
+
 test('naar rechts vegen zet een kopie bij Nog kopen (reis en standaardlijst)', async ({ page }) => {
   const errors = await openApp(page);
   await newTrip(page);
   const buy = () => page.evaluate(() => tripTasks(Store.list('trip')[0].id).filter(t => t.phase === 'kopen').map(t => t.name + (t.checked ? ' (af)' : '')));
-  const right = name => swipeRow(page, `.row:has(.name:text-is("${name}"))`, 200, { from: 0.2 });
+  const right = name => swipeRow(page, named(name), 200, { from: 0.2 });
   const before = (await buy()).length;
   await right('Kuipzeil');
   expect(await buy()).toContain('Kuipzeil');
   await expect(page.locator('#toast')).toContainText('Bij Nog kopen gezet');
   // het item zelf blijft staan, niet afgevinkt
-  await expect(page.locator('.row:has(.name:text-is("Kuipzeil"))')).toHaveCount(1);
+  await expect(page.locator(named('Kuipzeil'))).toHaveCount(1);
   await expect(page.locator('.row.checked, .sheet-wrap, .swiping')).toHaveCount(0);
   // nog een keer: niet dubbel
   await right('Kuipzeil');
@@ -883,7 +886,7 @@ test('naar rechts vegen zet een kopie bij Nog kopen (reis en standaardlijst)', a
   // al gekocht: staat weer open. Een taak zelf naar rechts vegen doet niets
   const trip = page.url();
   await page.goto(trip + '/vouwwagen');
-  await page.click('.row:has(.name:text-is("Kuipzeil")) .check');
+  await page.click(named('Kuipzeil') + ' .check');
   expect(await buy()).toContain('Kuipzeil (af)');
   await right('Kuipzeil');
   expect(await buy()).toContain('Kuipzeil (af)');
@@ -941,8 +944,8 @@ test('vegen naar Nog kopen: een afgevinkte taak komt terug met het aantal van nu
 test('mandje achter een item dat bij Nog kopen staat (reis en standaardlijst)', async ({ page }) => {
   const errors = await openApp(page);
   await newTrip(page);
-  const row = name => page.locator(`.row:has(.name:text-is("${name}"))`);
-  const right = name => swipeRow(page, `.row:has(.name:text-is("${name}"))`, 200, { from: 0.2 });
+  const row = name => page.locator(named(name));
+  const right = name => swipeRow(page, named(name), 200, { from: 0.2 });
   // Koffie staat al op de vaste lijst Nog kopen, Kuipzeil niet
   await expect(row('Koffie').locator('.in-buy svg')).toBeVisible();
   await expect(row('Kuipzeil').locator('.in-buy')).toHaveCount(0);
@@ -973,7 +976,7 @@ test('mandje blijft bij een afgevinkte taak en volgt hernoemen en verplaatsen va
   const errors = await openApp(page);
   await newTrip(page);
   const trip = page.url();
-  const row = name => page.locator(`.row:has(.name:text-is("${name}"))`);
+  const row = name => page.locator(named(name));
   const change = async (from, to, phase) => {
     await page.goto(trip + '/vouwwagen');
     await row(from).locator('.edit').click();

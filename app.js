@@ -555,11 +555,13 @@ function whoTags(owner, packer) {
 const buyKey = n => String(n).trim().toLowerCase().replace(/^\d+\s*[x×]\s+/, '');
 const buyNames = tasks => new Set(tasks.filter(t => t.phase === 'kopen').map(t => buyKey(t.name)));
 // De naam, met een mandje met vinkje erachter als het bij Nog kopen staat (van deze reis of standaardlijst).
-// Het mandje blijft op dezelfde regel als het laatste woord.
+// Het mandje blijft op dezelfde regel als het laatste woord, behalve bij een heel lang woord: dat past anders niet.
 function nameWithBuy(r, names) {
   if (!names.has(buyKey(r.name))) return esc(r.name);
+  const mark = `<span class="in-buy" role="img" aria-label="Staat bij Nog kopen" title="Staat bij Nog kopen">${ICON.basket}</span>`;
   const name = String(r.name).trim(), at = name.lastIndexOf(' ') + 1;
-  return `${esc(name.slice(0, at))}<span class="with-buy">${esc(name.slice(at))}<span class="in-buy" role="img" aria-label="Staat bij Nog kopen" title="Staat bij Nog kopen">${ICON.basket}</span></span>`;
+  if (name.length - at > 16) return esc(name) + mark;
+  return `${esc(name.slice(0, at))}<span class="with-buy">${esc(name.slice(at))}${mark}</span>`;
 }
 
 function itemRow(r, names) {
