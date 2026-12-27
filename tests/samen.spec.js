@@ -38,6 +38,7 @@ async function phone(browser, server) {
   await page.fill('#loginForm input', 'kampeer');
   await page.click('#loginForm button');
   await expect(page.locator('#view')).toContainText('Gekoppeld');
+  await page.evaluate(() => Sync.syncNow());
   return { page, errors, ctx };
 }
 
@@ -125,4 +126,117 @@ test('naar rechts vegen op de ene telefoon: de andere ziet het bij Nog kopen, en
   await expect.poll(async () => { await sync(); return opB(); }).toBe(0);   // het herstel wordt net na de tik opgeslagen
   expect([...a.errors, ...b.errors]).toEqual([]);
   await a.ctx.close(); await b.ctx.close();
+});
+
+test('verwijderd op de ene telefoon terwijl de andere het naar Ricetta stuurt: blijft verwijderd en gaat daar ook weg', async ({ browser }) => {
+  const server = fakeServer();
+  const a = await phone(browser, server), b = await phone(browser, server);
+  const sent = [];
+  let hold = null;
+  await a.ctx.route('https://api.ricetta-app.nl/**', async route => {
+    if (route.request().url().includes('shopping_status')) return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"ok":true}' });
+    const d = JSON.parse(new URLSearchParams(route.request().postData()).get('data'));
+    sent.push(d);
+    if (hold && d.items) await hold;
+    await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"ok":true}' });
+  });
+  const id = await a.page.evaluate(async () => {
+    ls.set('paklijst-ricetta-key', 'a'.repeat(32));
+    await Store.save([{ id: 'r1', type: 'trip', name: 'Zomer', people: [], templates: [] }, { id: 't1', type: 'tripTask', tripId: 'r1', phase: 'kopen', name: 'Zout', order: 1, checked: false, ricettaAuto: true }]);
+    await Sync.syncNow();
+    return 't1';
+  });
+  await b.page.evaluate(() => Sync.syncNow());
+  let go; hold = new Promise(r => { go = r; });
+  const sending = a.page.evaluate(() => RicettaAuto.flush());
+  await expect.poll(() => sent.length).toBe(1);
+  await b.page.evaluate(async id => { await Store.remove(Store.get(id)); await Sync.syncNow(); }, id);
+  go(); await sending;
+  await a.page.evaluate(() => Sync.syncNow());
+  expect(await a.page.evaluate(id => Store.get(id), id)).toBe(null);
+  await a.page.evaluate(() => RicettaAuto.flush());
+  expect(sent.at(-1).remove).toEqual([id]);
+  await b.page.evaluate(() => Sync.syncNow());
+  expect(await b.page.evaluate(id => Store.get(id), id)).toBe(null);
+  await a.ctx.close(); await b.ctx.close();
+});
+
+test('afgevinkt en meteen teruggedraaid: de andere telefoon laat het in Ricetta niet afgevinkt achter', async ({ browser }) => {
+  const server = fakeServer();
+  const a = await phone(browser, server), b = await phone(browser, server);
+  const sent = [];
+  for (const p of [a, b]) {
+    await p.ctx.route('https://api.ricetta-app.nl/**', async route => {
+      const cors = { status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"ok":true}' };
+      if (!route.request().url().includes('shopping_status')) sent.push(JSON.parse(new URLSearchParams(route.request().postData()).get('data')));
+      await route.fulfill(cors);
+    });
+    await p.page.evaluate(() => ls.set('paklijst-ricetta-key', 'a'.repeat(32)));
+  }
+  await a.page.evaluate(async () => {
+    await Store.save([{ id: 'r1', type: 'trip', name: 'Zomer', people: [], templates: [] }, { id: 't1', type: 'tripTask', tripId: 'r1', phase: 'kopen', name: 'Zout', order: 1, checked: false, ricettaAuto: true }]);
+    await RicettaAuto.flush();
+    await Sync.syncNow();
+  });
+  await b.page.evaluate(() => Sync.syncNow());
+  const set = checked => a.page.evaluate(async checked => { await Store.save({ ...Store.get('t1'), checked }); await Sync.syncNow(); }, checked);
+  await set(true);
+  await b.page.evaluate(() => Sync.syncNow());
+  await set(false);                                  // per ongeluk: meteen terug
+  await b.page.evaluate(() => RicettaAuto.flush());  // zijn wachttijd is om voordat hij weer bij de server keek
+  for (const p of [a, b, a]) await p.page.evaluate(() => Sync.syncNow());
+  for (const p of [a, b]) await p.page.evaluate(() => RicettaAuto.flush());
+  const last = sent.filter(d => (d.items || []).some(i => i.ref === 't1') || (d.remove || []).includes('af_t1')).at(-1);
+  expect(last.items?.[0].ref).toBe('t1');            // het laatste wat Ricetta hoort: staat open
+  await a.ctx.close(); await b.ctx.close();
+});
+
+// Twee telefoons met deelsleutel; 't1' staat open in Ricetta. status = wat Ricetta over de regels meldt
+async function linked(browser) {
+  const server = fakeServer(), sent = [], status = {};
+  const a = await phone(browser, server), b = await phone(browser, server);
+  for (const p of [a, b]) {
+    await p.ctx.route('https://api.ricetta-app.nl/**', async route => {
+      const asks = route.request().url().includes('shopping_status');
+      if (!asks) sent.push(JSON.parse(new URLSearchParams(route.request().postData()).get('data')));
+      await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ ok: true, ...(asks ? status : {}) }) });
+    });
+    await p.page.evaluate(() => ls.set('paklijst-ricetta-key', 'a'.repeat(32)));
+  }
+  await a.page.evaluate(async () => {
+    await Store.save([{ id: 'r1', type: 'trip', name: 'Zomer', people: [], templates: [] }, { id: 't1', type: 'tripTask', tripId: 'r1', phase: 'kopen', name: 'Zout', order: 1, checked: false, ricettaAuto: true }]);
+    await RicettaAuto.flush();
+    await Sync.syncNow();
+  });
+  await b.page.evaluate(() => Sync.syncNow());
+  return { a, b, sent, status, close: async () => { await a.ctx.close(); await b.ctx.close(); } };
+}
+
+test('op de ene telefoon verwijderd of afgevinkt: kijkt de andere in Ricetta, dan komt het niet terug', async ({ browser }) => {
+  const { a, b, status, close } = await linked(browser);
+  await a.page.evaluate(async () => { await Store.save({ ...Store.get('t1'), checked: true, checkedBy: 'anna' }); await Sync.syncNow(); });
+  status.checked = ['t1'];
+  await b.page.evaluate(() => fromRicetta(Store.get('r1')));
+  expect(await b.page.evaluate(() => { const t = Store.get('t1'); return [t.checkedBy, !!t.ricettaDone]; })).toEqual(['anna', false]);
+  await a.page.evaluate(async () => { await Store.save({ ...Store.get('t1'), checked: false }); await Sync.syncNow(); });
+  await b.page.evaluate(() => Sync.syncNow());
+  await a.page.evaluate(async () => { await Store.remove(Store.get('t1')); await Sync.syncNow(); });
+  status.checked = []; status.gone = ['t1'];
+  await b.page.evaluate(() => fromRicetta(Store.get('r1')));
+  for (const p of [b, a]) {
+    await p.page.evaluate(() => Sync.syncNow());
+    expect(await p.page.evaluate(() => Store.get('t1'))).toBe(null);
+  }
+  await close();
+});
+
+test('app gaat dicht: alleen een vinkje van deze telefoon gaat nog mee, niet dat van de andere', async ({ browser }) => {
+  const { a, b, sent, close } = await linked(browser);
+  await a.page.evaluate(async () => { await Store.save({ ...Store.get('t1'), checked: true }); await Sync.syncNow(); });
+  await b.page.evaluate(() => Sync.syncNow());
+  await b.page.evaluate(() => RicettaAuto.flush({ keepalive: true }));
+  expect(sent.length).toBe(1);
+  await a.page.evaluate(() => { tickedHere.add('t1'); return RicettaAuto.flush({ keepalive: true }); });
+  expect(sent.at(-1).remove).toEqual(['af_t1']);
+  await close();
 });

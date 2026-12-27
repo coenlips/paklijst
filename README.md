@@ -14,7 +14,7 @@ je opent hem in Safari, zet hem op je beginscherm en daarna werkt hij als een ge
   - ☀️ / 🍂 **weer**: alleen mee bij warm of fris weer
 - **Reizen**: een nieuwe reis zet de paklijst klaar uit de gekozen standaardlijsten (of als kopie van een eerdere reis),
   met datum, aftellen, weer en wie er meegaan.
-- **Nog kopen of doen**: zelf dingen bijzetten (met de plusknop), wijzigen en verwijderen; wat je nog moet kopen stuur je met één knop naar de boodschappenlijst in Ricetta (deelsleutel invullen bij Instellingen); wat je daar afvinkt, wordt hier vanzelf ook afgevinkt.
+- **Nog kopen of doen**: zelf dingen bijzetten (met de plusknop), wijzigen en verwijderen; wat je zelf bij *Nog kopen* zet, gaat vanzelf naar het lijstje Vakantie in Ricetta (deelsleutel invullen bij Instellingen, op elke telefoon dezelfde) en wat je verwijdert gaat daar ook weg; de vaste dingen van de standaardlijst stuur je met één knop. Afvinken gaat over en weer.
 - **Reis opslaan als standaardlijst** (⋯-menu): maak van wat op een reis staat een nieuwe standaardlijst, of overschrijf een bestaande.
 - **Volgorde slepen**: houd een item vast en sleep het naar een andere plek, ook naar een ander blok (op de reis en in de standaardlijsten).
 - **Vegen**: veeg een regel naar links om hem te verwijderen, of iets van de paklijst naar rechts om een kopie bij *Nog kopen* te zetten (op de reis en in de standaardlijsten). Met *Herstel* draai je het terug. Wat bij *Nog kopen* staat, krijgt een mandje met een vinkje achter de naam, ook als je de tekst daar aanpast.
