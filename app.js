@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.23.0';
+const APP_VERSION = '1.24.0';
 
 /* ---------- Hulpjes ---------- */
 
@@ -633,7 +633,7 @@ function viewTripTasks(trip) {
           <button class="icon-btn edit" data-act="edit-trip-task" data-id="${t.id}" aria-label="Wijzig ${esc(t.name)}">${ICON.edit}</button>
           <button class="icon-btn del" data-act="del-trip-task" data-id="${t.id}" aria-label="Verwijder ${esc(t.name)}">${ICON.x}</button></li>`;
       }).join('')}</ul>
-      ${ph.id === 'kopen' || p.done ? `<div class="pad btn-row">${ph.id === 'kopen' && p.done < p.total ? `<button class="btn small" data-act="to-ricetta">🛒 Naar Ricetta</button>` : ''}${ph.id === 'kopen' && list.some(t => t.ricettaAt && !t.checked) ? `<button class="btn small ghost" data-act="from-ricetta">🔄 Afgevinkt in Ricetta</button>` : ''}${p.done ? `<button class="btn small ghost" data-act="reset-phase" data-v="${ph.id}">Opnieuw beginnen</button>` : ''}</div>` : ''}`}
+      ${ph.id === 'kopen' || p.done ? `<div class="pad btn-row">${ph.id === 'kopen' && p.done < p.total ? `<button class="btn small" data-act="to-ricetta">🛒 Naar Ricetta</button>` : ''}${ph.id === 'kopen' && list.some(t => t.ricettaAt) ? `<button class="btn small ghost" data-act="from-ricetta">🔄 Bijwerken uit Ricetta</button>` : ''}${p.done ? `<button class="btn small ghost" data-act="reset-phase" data-v="${ph.id}">Opnieuw beginnen</button>` : ''}</div>` : ''}`}
     </section>`;
   }
   if (!all.length) html += `<div class="empty"><p>Geen checklists. Kies ⋯ → Bijwerken vanuit de standaardlijsten.</p></div>`;
@@ -1189,7 +1189,7 @@ function editTripTask(t) {
 // Alles gaat naar het lijstje Vakantie in Ricetta. Op een reis:
 //   ricettaAuto = zelf op Nog kopen gezet, dus vanzelf sturen (niet wat bij een nieuwe reis van de standaardlijst komt)
 //   ricettaText = met deze naam en notitie verstuurd; wijzig je die, dan verandert het in Ricetta ook
-//   ricettaChecked = hier afgevinkt en dat ook aan Ricetta doorgegeven (ricettaDone = andersom: daar afgevinkt)
+//   ricettaChecked = hier afgevinkt en welk vinkje (tickId) aan Ricetta is doorgegeven (ricettaDone = andersom: daar afgevinkt)
 //   ricettaAgain = bewust weer nodig (uitgevinkt), dus ook sturen als het in Ricetta al is afgevinkt
 //   ricettaAt   = staat in Ricetta. Is het hier verwijderd of naar een ander moment verplaatst, dan halen we het daar weg.
 // Elke telefoon met een deelsleutel stuurt. Sturen er twee hetzelfde, dan houdt Ricetta er één over (zelfde ref).
@@ -1198,6 +1198,8 @@ const RICETTA_KEY = 'paklijst-ricetta-key';
 // Was in Ricetta afgevinkt, maar is toch weer nodig: opnieuw sturen, dan staat dezelfde regel daar weer open
 // (ricettaAt blijft staan: verwijder je het meteen daarna, dan gaat het daar nog steeds weg)
 const reopened = { ricettaText: '-', ricettaAuto: true, ricettaAgain: true, ricettaChecked: false };
+// Kenmerk van een vinkje: op elke telefoon hetzelfde, en bij opnieuw afvinken anders
+const tickId = r => (r.checkedAt || 0).toString(36);
 const tickedHere = new Set();   // op deze telefoon afgevinkt sinds de app open is
 // Kan het daar afgevinkt staan? Ook als een andere telefoon het doorgaf en wij dat nog niet weten. Meteen teruggetikt: nee.
 const tickedThere = r => r.ricettaDone || r.ricettaChecked || (r.ricettaAt && r.checked && Date.now() - (r.checkedAt || 0) > 4000);
@@ -1234,7 +1236,7 @@ const RicettaAuto = (() => {
   const toRemove = () => [...Store.map.values()].filter(r => inRicetta(r) && (r.deleted || r.phase !== 'kopen'));
   const toAdd = () => Store.list('tripTask', r => r.phase === 'kopen' && !r.checked && Store.get(r.tripId)
     && (r.ricettaAt ? r.ricettaText && r.ricettaText !== ricettaText(r) : r.ricettaAuto));
-  const toCheck = () => Store.list('tripTask', r => r.phase === 'kopen' && r.ricettaAt && r.checked && !r.ricettaDone && !r.ricettaChecked);
+  const toCheck = () => Store.list('tripTask', r => r.phase === 'kopen' && r.ricettaAt && r.checked && !r.ricettaDone && r.ricettaChecked !== tickId(r));
   const key = () => { const k = ls.get(RICETTA_KEY, ''); return k && k !== badKey ? k : ''; };
 
   function schedule(ms = WAIT) {
@@ -1279,9 +1281,11 @@ const RicettaAuto = (() => {
     const fresh = !keepalive && await Sync.syncNow().then(() => true, () => false);
     const list = toCheck().filter(t => fresh || tickedHere.has(t.id));
     for (const part of inParts(list)) {
-      await ricettaPost(k, { remove: part.map(t => 'af_' + t.id) }, keepalive);
+      const ticks = new Map(part.map(t => [t.id, tickId(t)]));
+      // tk_ = welk vinkje het is. Vink je het in Ricetta weer uit, dan meldt Ricetta dat vinkje terug (zie fromRicetta)
+      await ricettaPost(k, { remove: part.flatMap(t => [`tk_${ticks.get(t.id)}_${t.id}`, 'af_' + t.id]) }, keepalive);
       // Intussen weer uitgevinkt? Dan staat het in Ricetta nu afgevinkt en moet het weer open
-      await Store.mark(part.map(t => t.id), r => r.deleted || !r.ricettaAt ? null : r.checked ? { ricettaChecked: true } : reopened);
+      await Store.mark(part.map(t => t.id), r => r.deleted || !r.ricettaAt ? null : r.checked ? { ricettaChecked: ticks.get(r.id) } : reopened);
     }
     if (!keepalive && !fresh && toCheck().length) throw new Error('Nog niet bijgewerkt');   // straks nog een keer
   }
@@ -1331,27 +1335,41 @@ async function toRicetta(trip) {
   }
 }
 
-// Wat in Ricetta is afgevinkt (of van de boodschappenlijst gehaald), hier ook afvinken
+// Wat in Ricetta is afgevinkt (of van de boodschappenlijst gehaald), hier ook afvinken. En wat daar weer is uitgevinkt, hier ook.
 let ricettaBusy = false, ricettaLast = 0;
 async function fromRicetta(trip, { quiet = false } = {}) {
   const key = ls.get(RICETTA_KEY, '');
   const open = () => tripTasks(trip.id).filter(t => t.ricettaAt && !t.checked && !t.ricettaAgain);   // Again: moet daar nog open worden gezet
-  if (!key || !open().length || ricettaBusy) return;
+  // Is het hier afgevinkt, dan kan Ricetta het nog niet hebben verwerkt en staat het daar nog open. Pas uitvinken als Ricetta
+  // meldt dat juist dit vinkje daar is weggehaald (undo). Was het in Ricetta zelf afgevinkt, dan zegt 'open' genoeg.
+  const ticked = () => tripTasks(trip.id).filter(t => t.ricettaAt && t.checked && (t.ricettaDone || t.ricettaChecked === tickId(t)));
+  const undo = t => `un_${tickId(t)}_${t.id}`;
+  if (!key || !(open().length || ticked().length) || ricettaBusy) return;
   if (quiet && Date.now() - ricettaLast < 20000) return;
   ricettaBusy = true; ricettaLast = Date.now();
   try {
     // Eerst bijwerken: wat op de andere telefoon al is afgevinkt of verwijderd, moet hier niet opnieuw worden afgevinkt
     await Sync.syncNow();
-    const sent = open();
-    if (!sent.length) return;
-    const d = await ricettaStatus(key, sent.map(t => t.id));
+    const sent = open(), was = ticked();
+    if (!sent.length && !was.length) return;
+    const d = { checked: [], open: [], gone: [], dropped: [] };
+    for (const part of inParts([...sent, ...was].flatMap(t => t.checked && !t.ricettaDone ? [t.id, undo(t)] : [t.id]), 500)) {
+      const s = await ricettaStatus(key, part);
+      for (const k in d) d[k].push(...(s[k] || []));
+    }
     // Het hele lijstje is in Ricetta verwijderd: niet gekocht, dus open laten en niet vanzelf opnieuw sturen
-    if (d.dropped?.length) await Store.mark(d.dropped, r => r.ricettaAt ? { ricettaAt: null, ricettaAuto: false } : null);
-    const done = new Set([...(d.checked || []), ...(d.gone || [])]);
+    if (d.dropped.length) await Store.mark(d.dropped, r => r.ricettaAt && !r.checked ? { ricettaAt: null, ricettaAuto: false } : null);
+    const done = new Set([...d.checked, ...d.gone]), isOpen = new Set(d.open), undone = new Set(d.dropped);
     const now = Date.now();
     const upd = sent.map(t => Store.get(t.id)).filter(t => t && t.ricettaAt && !t.checked && !t.ricettaAgain && done.has(t.id)).map(t => ({ ...t, checked: true, checkedBy: me()?.id || null, checkedAt: now, ricettaDone: true }));
-    if (upd.length) await Store.save(upd);
-    if (upd.length || !quiet) toast(upd.length ? `${upd.length} afgevinkt vanuit Ricetta.` : 'Nog niets afgevinkt in Ricetta.');
+    // Intussen hier opnieuw afgevinkt? Dan is het een ander vinkje en blijft het staan.
+    const back = was.filter(t => isOpen.has(t.id) && (t.ricettaDone || undone.has(undo(t)))).map(t => [t, Store.get(t.id)])
+      .filter(([t, cur]) => cur?.checked && cur.ricettaAt && tickId(cur) === tickId(t))
+      .map(([, cur]) => ({ ...cur, checked: false, checkedBy: null, checkedAt: null, ricettaDone: false, ricettaChecked: false, ricettaAgain: false }));
+    back.forEach(t => tickedHere.delete(t.id));
+    if (upd.length || back.length) await Store.save([...upd, ...back]);
+    const said = [upd.length && `${upd.length} afgevinkt`, back.length && `${back.length} weer uitgevinkt`].filter(Boolean).join(' en ');
+    if (said || !quiet) toast(said ? `${said} vanuit Ricetta.` : 'Niets veranderd in Ricetta.');
   } catch (e) {
     if (!quiet) toast(e instanceof TypeError ? 'Ricetta is niet bereikbaar.' : e.message);
   } finally { ricettaBusy = false; }
