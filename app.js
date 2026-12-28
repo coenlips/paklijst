@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.25.0';
+const APP_VERSION = '1.25.1';
 
 /* ---------- Hulpjes ---------- */
 
@@ -729,6 +729,7 @@ function templateForm(t) {
 
 function newTemplate() {
   sheet('Nieuwe lijst', templateForm(null), {
+    type: true,
     submit: 'Maak aan',
     onSubmit: async fd => {
       const tpl = { id: 'tpl-' + uid(), type: 'template', name: fd.get('name').trim(), icon: fd.get('icon'), order: templates().length };
@@ -824,18 +825,33 @@ function viewSettings() {
 
 /* ---------- Venster dat van onderen omhoog komt ---------- */
 
-function sheet(title, body, { onSubmit, danger, submit = 'Bewaren' } = {}) {
+let lastTap = { x: 0, y: 0, at: 0 };
+addEventListener('click', e => { lastTap = { x: e.clientX, y: e.clientY, at: Date.now() }; }, true);
+
+// type: meteen kunnen typen in het veld 'name'. De iPhone opent het toetsenbord alleen als dat tijdens de tik zelf
+// gebeurt, dus niet na een await of timer. Het venster staat dan ook meteen op zijn plek, zonder omhoog te schuiven:
+// anders schuift de iPhone de pagina naar een veld dat nog buiten beeld staat. Geen preventScroll: dan schuift de
+// iPhone een laag venster niet boven het toetsenbord.
+function sheet(title, body, { onSubmit, danger, submit = 'Bewaren', type = false } = {}) {
   closeSheet();
   const el = document.createElement('div');
-  el.className = 'sheet-wrap';
+  el.className = type ? 'sheet-wrap open' : 'sheet-wrap';
   el.innerHTML = `<div class="sheet-bg" data-close></div>
     <form class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}">
       <header><button type="button" class="link" data-close>Annuleer</button><h2>${esc(title)}</h2>${onSubmit ? `<button class="link strong">${submit}</button>` : '<span></span>'}</header>
       <div class="sheet-body">${body}${danger ? `<button type="button" class="btn danger" data-danger>${danger}</button>` : ''}</div>
     </form>`;
   document.body.appendChild(el);
-  requestAnimationFrame(() => el.classList.add('open'));
   const form = $('form', el);
+  if (type) {
+    form.elements.name.focus();
+    // het venster staat er meteen: een tweede tik op dezelfde plek (dubbel getikt op de plus) mag er niets in aanzetten
+    const { x, y, at } = lastTap;
+    const twice = e => { if (Date.now() - at < 400 && Math.hypot(e.clientX - x, e.clientY - y) < 30) { e.preventDefault(); e.stopPropagation(); } };
+    el.addEventListener('mousedown', twice, true);
+    el.addEventListener('click', twice, true);
+  }
+  else requestAnimationFrame(() => el.classList.add('open'));
   el.addEventListener('click', e => { if (e.target.closest('[data-close]')) closeSheet(); });
   form.addEventListener('submit', async e => {
     e.preventDefault();
@@ -1165,6 +1181,7 @@ function tripTaskForm(trip, t, phase) {
 
 function addTripTask(trip, inPhase) {
   sheet('Iets bijzetten', tripTaskForm(trip, null, inPhase), {
+    type: true,
     submit: 'Voeg toe',
     onSubmit: async fd => {
       const name = fd.get('name').trim(), phase = fd.get('phase');
@@ -1409,7 +1426,7 @@ async function shareTrip(trip, onlyMissing) {
 function tripItemForm(trip, r, pre, cat) {
   const v = r || pre;   // bij kopiëren: de waarden van het origineel
   const ps = (trip.people || []).map(id => Store.get(id)).filter(Boolean);
-  return `<label>Wat<input name="name" required value="${esc(v?.name || '')}" autocomplete="off"${r ? '' : ' autofocus'}></label>
+  return `<label>Wat<input name="name" required value="${esc(v?.name || '')}" autocomplete="off"></label>
     ${qtyField(v)}
     <label>Categorie<select name="category">${catOptions(v?.category || cat)}</select></label>
     ${ps.length ? (() => {
@@ -1430,6 +1447,7 @@ function tripItemForm(trip, r, pre, cat) {
 
 function addTripItem(trip, pre, cat) {
   sheet(pre ? 'Kopie maken' : 'Iets toevoegen', tripItemForm(trip, null, pre, cat), {
+    type: !pre,
     submit: pre ? 'Kopieer' : 'Voeg toe',
     onSubmit: async fd => {
       const home = trip;
@@ -1492,6 +1510,7 @@ function editItem(i, cat, pre) {
   // pre: kopie van dit item maken (in deze of een andere lijst)
   const v = i || pre;
   const s = sheet(i ? 'Item wijzigen' : pre ? 'Kopie maken' : 'Nieuw item', itemForm(v, cat, pre && (tplOf(pre) || route().id)) + (i ? copyBtn : ''), {
+    type: !v,
     danger: i ? 'Van deze lijst halen' : null,
     submit: pre ? 'Kopieer' : 'Bewaren',
     onSubmit: fd => saveItem({
@@ -1581,6 +1600,7 @@ function manageCategories() {
 function editTask(t, phase) {
   const s = sheet(t ? 'Taak wijzigen' : 'Nieuwe taak', `<label>Taak<input name="name" required value="${esc(t?.name || '')}" autocomplete="off"></label>
     <label>Moment<select name="phase">${options(DEFAULTS.PHASES.map(p => [p.id, `${p.icon} ${p.name}`]), t?.phase || phase || 'vertrek')}</select></label>`, {
+    type: !t,
     danger: t ? 'Verwijderen' : null,
     onSubmit: fd => Store.save({ ...(t || { id: uid(), type: 'task', templateId: route().id, order: 9000 + Store.list('task').length }), ...renameTask(t || {}, fd.get('name').trim()), phase: fd.get('phase') }),
   });

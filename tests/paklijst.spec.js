@@ -1136,3 +1136,51 @@ test('slepen naar de plusregel van een leeg hoofdstukje erboven zet het daar nee
   await expect(page.locator('.sheet-wrap')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('na een tik op een plus kun je meteen typen', async ({ page }) => {
+  const errors = await openApp(page);
+  await newTrip(page);
+  const trip = page.url();
+  // De iPhone opent het toetsenbord alleen als het veld al tijdens de tik de cursor krijgt en in beeld staat
+  const tap = sel => page.locator(sel).first().evaluate(el => {
+    const y = scrollY;
+    el.click();
+    const i = document.activeElement, r = i.getBoundingClientRect();
+    return { field: i.name, value: i.value, seen: r.top >= 0 && r.bottom <= innerHeight, still: scrollY === y };
+  });
+  const ok = { field: 'name', value: '', seen: true, still: true };
+  for (const [url, act] of [[trip, 'new-trip-item'], [trip + '/vouwwagen', 'new-trip-task'], ['/#/lijst/tpl-std', 'new-item'], ['/#/lijst/tpl-std/checklists', 'new-task'], ['/#/lijsten', 'new-tpl']]) {
+    await page.goto(url);
+    expect(await tap(`[data-act="${act}"]`), act).toEqual(ok);
+    await page.click('.sheet [data-close]');
+    await expect(page.locator('.sheet-wrap')).toHaveCount(0);
+  }
+  // dubbel tikken: de tweede tik zet niets aan in het venster en de cursor blijft staan
+  await page.goto(trip);
+  const plus = page.locator('[data-act="new-trip-item"]').nth(1);
+  for (const at of [0.35, 0.55, 0.75, 0.9]) {
+    await plus.evaluate((el, at) => scrollBy(0, el.getBoundingClientRect().top - innerHeight * at), at);
+    await page.waitForTimeout(300);
+    const b = await plus.boundingBox();
+    const x = b.x + 30, y = Math.min(b.y + b.height / 2, 560);
+    await page.touchscreen.tap(x, y);
+    const form = () => page.evaluate(() => JSON.stringify([...new FormData(document.querySelector('.sheet'))]));
+    if (!await page.locator('.sheet').count()) continue;   // de tabbalk lag eroverheen
+    const before = await form();
+    await page.touchscreen.tap(x, y);
+    expect(await form()).toBe(before);
+    await expect(page.locator('.sheet input[name="name"]')).toBeFocused();
+    await page.click('.sheet header [data-close]');
+    await expect(page.locator('.sheet-wrap')).toHaveCount(0);
+  }
+  // typen en Enter is genoeg
+  await page.goto(trip);
+  await page.locator('[data-act="new-trip-item"]').first().click();
+  await page.keyboard.type('Zeepaardje');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.row', { hasText: 'Zeepaardje' })).toHaveCount(1);
+  // iets wijzigen opent zonder toetsenbord
+  await page.locator('[data-act="edit-trip-item"]').first().click();
+  await expect(page.locator('.sheet input[name="name"]')).not.toBeFocused();
+  expect(errors).toEqual([]);
+});
