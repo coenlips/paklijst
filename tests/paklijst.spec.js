@@ -1184,3 +1184,118 @@ test('na een tik op een plus kun je meteen typen', async ({ page }) => {
   await expect(page.locator('.sheet input[name="name"]')).not.toBeFocused();
   expect(errors).toEqual([]);
 });
+
+test('afgevinkt hoofdstukje klapt na 5 seconden in en blijft standaard dicht', async ({ page }) => {
+  test.setTimeout(60_000);
+  const errors = await openApp(page);
+  await newTrip(page);
+  // eerste twee categorieën: op één ding na alles afgevinkt
+  const [a, b] = await page.evaluate(async () => {
+    const id = route().id, two = categories().slice(0, 2).map(c => c.id);
+    for (const c of two) await Store.save(tripItems(id).filter(r => r.category === c).sort(byOrder).slice(1).map(r => ({ ...r, checked: true })));
+    return two.map(c => id + c);
+  });
+  const head = k => page.locator(`.group-head[data-v="${k}"]`);
+  const open = (k, yes) => expect(head(k)).toHaveAttribute('aria-expanded', String(yes));
+  const tick = k => page.locator(`.group:has(.group-head[data-v="${k}"]) .row[data-id] .check`).first().click();
+
+  await tick(a);
+  await page.waitForTimeout(3500);
+  await open(a, true);
+  await expect(head(a)).toHaveAttribute('aria-expanded', 'false', { timeout: 3000 });
+  await open(b, true);
+
+  // zelf openklappen mag en blijft open; één ding uitvinken en weer aanvinken: de 5 seconden beginnen opnieuw
+  await head(a).click();
+  await page.waitForTimeout(5500);
+  await open(a, true);
+  await tick(a);
+  await page.waitForTimeout(5500);
+  await open(a, true);
+  await tick(a);
+  await expect(head(a)).toHaveAttribute('aria-expanded', 'false', { timeout: 7000 });
+
+  // klapt er iets boven in, dan verspringt niet wat je bekijkt
+  await tick(b);
+  await expect(page.locator(`.group.complete:has(.group-head[data-v="${b}"])`)).toHaveCount(1);
+  const third = page.locator('.group-head').nth(2);
+  await third.evaluate(el => scrollBy(0, el.getBoundingClientRect().top - 250));
+  await page.waitForTimeout(200);
+  const y = (await third.boundingBox()).y;
+  await expect(head(b)).toHaveAttribute('aria-expanded', 'false', { timeout: 7000 });
+  expect(Math.abs((await third.boundingBox()).y - y)).toBeLessThan(2);
+
+  // na opnieuw openen van de reis of de app meteen dicht, ook als je het net zelf had geopend
+  await head(a).click();
+  await open(a, true);
+  await page.click('.round-toggle');
+  await page.click('.round-toggle');
+  await open(a, false);
+  await page.reload();
+  await open(a, false);
+  await open(b, false);
+  // iets nieuws erbij: weer open
+  await head(a).click();
+  await page.locator('[data-act="new-trip-item"]').first().click();
+  await page.keyboard.type('Zeepaardje');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.row', { hasText: 'Zeepaardje' })).toHaveCount(1);
+  await page.reload();
+  await open(a, true);
+
+  // ook bij Nog kopen of doen
+  await page.click('.round-toggle');
+  const buy = await page.evaluate(async () => {
+    const id = route().id;
+    await Store.save(tripTasks(id).filter(t => t.phase === 'kopen').map(t => ({ ...t, checked: true })));
+    return id + 'kopen';
+  });
+  await open(buy, true);
+  await expect(head(buy)).toHaveAttribute('aria-expanded', 'false', { timeout: 7000 });
+  expect(errors).toEqual([]);
+});
+
+// eerste twee categorieën op één ding na afgevinkt
+async function almostDone(page) {
+  return page.evaluate(async () => {
+    const id = route().id, two = categories().slice(0, 2).map(c => c.id);
+    for (const c of two) await Store.save(tripItems(id).filter(r => r.category === c).sort(byOrder).slice(1).map(r => ({ ...r, checked: true })));
+    render();
+    return two.map(c => id + c);
+  });
+}
+
+test('na het vanzelf inklappen is de filterbalk bovenaan gewoon zichtbaar', async ({ page }) => {
+  const errors = await openApp(page);
+  await newTrip(page);
+  const [a] = await almostDone(page);
+  await page.locator(`.group:has(.group-head[data-v="${a}"]) .row[data-id] .check`).first().click();
+  // halverwege het blok gaan staan; na het inklappen kom je weer bovenaan uit
+  await page.evaluate(k => { const g = document.querySelector(`.group-head[data-v="${k}"]`).parentElement; scrollTo(0, g.offsetTop + g.offsetHeight / 2); }, a);
+  await expect(page.locator(`.group-head[data-v="${a}"]`)).toHaveAttribute('aria-expanded', 'false', { timeout: 7000 });
+  await page.waitForTimeout(600);
+  expect(await page.evaluate(() => scrollY)).toBeLessThan(40);
+  await expect(page.locator('#filterbar')).not.toHaveClass(/tucked/);
+  expect(errors).toEqual([]);
+});
+
+test('een tik net na de 5 seconden tijdens scrollen laat de lijst niet verspringen', async ({ page }) => {
+  const errors = await openApp(page);
+  await newTrip(page);
+  const [a, b] = await almostDone(page);
+  await page.locator(`.group:has(.group-head[data-v="${a}"]) .row[data-id] .check`).first().click();
+  const start = Date.now();
+  await page.evaluate(k => scrollBy(0, document.querySelector(`.group-head[data-v="${k}"]`).getBoundingClientRect().top - 250), b);
+  await page.waitForTimeout(4900 - (Date.now() - start));
+  const moved = await page.evaluate(async k => {
+    const top = () => document.querySelector(`.group-head[data-v="${k}"]`).getBoundingClientRect().top;
+    scrollBy(0, 2);                                       // nog aan het scrollen: inklappen wordt uitgesteld
+    await new Promise(r => setTimeout(r, 200));
+    const before = top();
+    document.querySelector(`.group-head[data-v="${k}"]`).parentElement.querySelector('.row[data-id] .check').click();
+    await new Promise(r => setTimeout(r, 1000));
+    return top() - before;
+  }, b);
+  expect(Math.abs(moved)).toBeLessThan(2);
+  expect(errors).toEqual([]);
+});
