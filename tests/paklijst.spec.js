@@ -20,7 +20,7 @@ async function addPerson(page, name) {
 
 async function newTrip(page, { weather = 'warm' } = {}) {
   await page.goto('/#/');
-  await page.click('#addBtn');
+  await page.click('[data-act="new-trip"]');
   await page.check(`.sheet input[name="weather"][value="${weather}"]`, { force: true });
   await page.click('.sheet .link.strong');
   await expect(page).toHaveURL(/#\/reis\//);
@@ -45,7 +45,7 @@ test('standaardlijst staat klaar bij de eerste keer', async ({ page }) => {
 
 async function newList(page, name, from = 'empty') {
   await page.goto('/#/lijsten');
-  await page.click('#addBtn');
+  await page.click('[data-act="new-tpl"]');
   await page.fill('.sheet input[name="name"]', name);
   await page.selectOption('.sheet select[name="from"]', from);
   await page.click('.sheet .link.strong');
@@ -53,7 +53,7 @@ async function newList(page, name, from = 'empty') {
 }
 
 async function addToList(page, name) {
-  await page.click('#addBtn');
+  await page.click('[data-act="new-item"]');
   await page.fill('.sheet input[name="name"]', name);
   await page.click('.sheet .link.strong');
   await expect(page.locator('.sheet-wrap')).toHaveCount(0);
@@ -73,7 +73,7 @@ test('meerdere standaardlijsten: maken, combineren zonder dubbelingen', async ({
 
   // reis met beide lijsten
   await page.goto('/#/');
-  await page.click('#addBtn');
+  await page.click('[data-act="new-trip"]');
   await page.click('.sheet label.check-chip:has(input[name="templates"]) >> nth=1');
   await page.click('.sheet .link.strong');
   await expect(page).toHaveURL(/#\/reis\//);
@@ -85,11 +85,11 @@ test('meerdere standaardlijsten: maken, combineren zonder dubbelingen', async ({
 
   // reis met alleen Strand
   await page.goto('/#/');
-  await page.click('#addBtn');
+  await page.click('[data-act="new-trip"]');
   await page.fill('.sheet input[name="name"]', 'Dagje strand');
   await page.click('.sheet label.check-chip:has(input[name="templates"]) >> nth=0');
   await page.click('.sheet .link.strong');
-  await expect(page.locator('.row')).toHaveCount(2);
+  await expect(page.locator('.row[data-id]')).toHaveCount(2);
   expect(errors).toEqual([]);
 });
 
@@ -206,7 +206,7 @@ test('filter per persoon en zelf iets toevoegen (ook op de basislijst)', async (
   const names = await page.locator('.row .person').allTextContents();
   expect(names.length).toBeGreaterThan(5);
   expect(names.every(t => t.includes('Sanne'))).toBe(true);
-  await page.click('#addBtn');
+  await page.click('[data-act="new-trip-item"]');
   await page.fill('.sheet input[name="name"]', 'Kite');
   await page.click('.sheet .link.strong');
   await expect(page.locator('.row', { hasText: 'Kite' })).toContainText('Sanne');
@@ -251,7 +251,7 @@ test('in de standaardlijst aangeven wie wat inpakt', async ({ page }) => {
 
   // reis zonder Anne: haar spullen staan bij niemand
   await page.goto('/#/');
-  await page.click('#addBtn');
+  await page.click('[data-act="new-trip"]');
   await page.fill('.sheet input[name="name"]', 'Zonder Anne');
   await page.click('.sheet label.check-chip:has-text("Anne")');
   await page.click('.sheet .link.strong');
@@ -295,7 +295,7 @@ test('van wie het is en wie het inpakt', async ({ page }) => {
 
   // reis zonder Ella: haar spullen gaan niet mee
   await page.goto('/#/');
-  await page.click('#addBtn');
+  await page.click('[data-act="new-trip"]');
   await page.fill('.sheet input[name="name"]', 'Zonder Ella');
   await page.click('.sheet label.check-chip:has-text("Ella")');
   await page.click('.sheet .link.strong');
@@ -325,7 +325,7 @@ test('blijft in de auto: aangeven in de lijst, zichtbaar en te verbergen op de r
   await expect(page.locator('.row:has-text("Kuipzeil")')).toHaveCount(1);
   // zelf iets toevoegen dat in de auto blijft
   await page.click('[data-act="hide-trailer"]');
-  await page.click('#addBtn');
+  await page.click('[data-act="new-trip-item"]');
   await page.fill('.sheet input[name="name"]', 'IJskrabber');
   await page.click('.sheet .seg-input label:has-text("Auto")');
   await page.click('.sheet .link.strong');
@@ -365,7 +365,7 @@ test('aantal bij items: in de lijst, op de reis, met plus en min, en meeschuiven
   await expect(page.locator('.row:has-text("Theedoeken") .qty')).toHaveText('5×');
   await expect(page.locator('.row:has-text("Vaatdoeken") .qty')).toHaveText('4×');
   // zelf iets toevoegen met een aantal
-  await page.click('#addBtn');
+  await page.click('[data-act="new-trip-item"]');
   await page.fill('.sheet input[name="name"]', 'Wasknijpers extra');
   await page.fill('.sheet input[name="qty"]', '20');
   await page.click('.sheet .link.strong');
@@ -405,12 +405,12 @@ test('vouwwagen-checklists: afvinken en opnieuw beginnen', async ({ page }) => {
 test('kopie van een eerdere reis neemt zelf toegevoegde dingen mee', async ({ page }) => {
   const errors = await openApp(page);
   await newTrip(page);
-  await page.click('#addBtn');
+  await page.click('[data-act="new-trip-item"]');
   await page.fill('.sheet input[name="name"]', 'Opblaaskano');
   await page.selectOption('.sheet select[name="toTpl"]', '');
   await page.click('.sheet .link.strong');
   await page.goto('/#/');
-  await page.click('#addBtn');
+  await page.click('[data-act="new-trip"]');
   await page.fill('.sheet input[name="name"]', 'Herfstweekend');
   const first = await page.evaluate(() => Store.list('trip')[0].id);
   await expect(page.locator('.sheet .from-trip')).toBeHidden();
@@ -454,8 +454,8 @@ test('zoeken op de reis', async ({ page }) => {
   const errors = await openApp(page);
   await newTrip(page);
   await page.fill('#tripSearch', 'luif');
-  await expect(page.locator('.row')).toHaveCount(1);
-  await expect(page.locator('.row')).toContainText('Luifel');
+  await expect(page.locator('.row[data-id]')).toHaveCount(1);
+  await expect(page.locator('.row[data-id]')).toContainText('Luifel');
   await expect(page.locator('#tripSearch')).toBeFocused();
   await page.fill('#tripSearch', 'qqqzzz');
   await expect(page.locator('#view')).toContainText('Niets gevonden');
@@ -476,7 +476,7 @@ test('nog kopen of doen: zelf iets bijzetten en boodschappen naar Ricetta', asyn
   await newTrip(page);
   await page.click('.round-toggle');
   await expect(page).toHaveURL(/vouwwagen$/);
-  await page.click('#addBtn');
+  await page.click('[data-act="new-trip-task"][data-v="kopen"]');
   await page.fill('.sheet input[name="name"]', 'Houtskool');
   await page.selectOption('.sheet select[name="phase"]', 'kopen');
   await page.fill('.sheet input[name="note"]', '2 zakken');
@@ -789,7 +789,7 @@ test('service worker: alle bestanden bestaan', async ({ page, request }) => {
 
 test('data kiezen in de kalender: vertrek en dan terug', async ({ page }) => {
   const errors = await openApp(page);
-  await page.click('#addBtn');
+  await page.click('[data-act="new-trip"]');
   const cal = page.locator('.sheet .range-field');
   await expect(cal).toHaveClass(/open/);
   const d = n => { const x = new Date(); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
@@ -1053,5 +1053,86 @@ test('mandje blijft na reis opslaan als standaardlijst en daar een nieuwe reis v
     return missingFromBase({ id: 'x', people: [], weather: 'warm', templates: [tpl] }).filter(t => t.name === 'Zeil 3x4').map(t => t.forItem);
   });
   expect(forItem).toEqual(['kuipzeil']);
+  expect(errors).toEqual([]);
+});
+
+test('geen algemene plusknop, maar een lege regel met plus onder elk hoofdstukje', async ({ page }) => {
+  const errors = await openApp(page);
+  await newTrip(page);
+  await expect(page.locator('#addBtn')).toBeHidden();
+  await expect(page.locator('.fab')).toHaveCount(0);
+
+  // spullen: elke categorie heeft de regel, en die vult de categorie alvast in
+  const cats = await page.evaluate(() => categories().map(c => c.id));
+  expect(await page.locator('[data-act="new-trip-item"]').evaluateAll(els => els.map(e => e.dataset.v))).toEqual(cats);
+  const cat = cats[3], group = page.locator(`.group:has([data-act="new-trip-item"][data-v="${cat}"])`);
+  await expect(group.locator('.rows > li').last()).toHaveClass(/add/);
+  await group.locator('[data-act="new-trip-item"]').click();
+  await expect(page.locator('.sheet select[name="category"]')).toHaveValue(cat);
+  await page.fill('.sheet input[name="name"]', 'Verrekijker');
+  await page.click('.sheet .link.strong');
+  await expect(group.locator('.row', { hasText: 'Verrekijker' })).toHaveCount(1);
+
+  // ook een leeg hoofdstukje houdt zijn plus, zonder als 'klaar' te tellen
+  await page.evaluate(c => Promise.all(tripItems(route().id).filter(r => r.category === c).map(r => Store.remove(r))), cat);
+  await expect(group.locator('.row[data-id]')).toHaveCount(0);
+  await expect(group.locator('[data-act="new-trip-item"]')).toBeVisible();
+  await expect(group).not.toHaveClass(/complete/);
+
+  // bij zoeken alleen hoofdstukjes waar iets in gevonden is
+  await page.fill('#tripSearch', 'bestaat niet');
+  await expect(page.locator('.group')).toHaveCount(0);
+  // maar een helemaal lege reis laat altijd alle hoofdstukjes zien
+  await page.evaluate(() => Promise.all(tripItems(route().id).map(r => Store.remove(r))));
+  await expect(page.locator('[data-act="new-trip-item"]')).toHaveCount(cats.length);
+
+  // nog kopen of doen: elk moment, ook als er nog niets staat
+  await page.evaluate(() => { location.hash += '/vouwwagen'; });
+  await expect(page.locator('[data-act="new-trip-task"]')).toHaveCount(8);
+  await page.evaluate(() => Promise.all(tripTasks(route().id).map(r => Store.remove(r))));
+  await expect(page.locator('.row[data-id]')).toHaveCount(0);
+  await page.click('[data-act="new-trip-task"][data-v="afbreken"]');
+  await expect(page.locator('.sheet select[name="phase"]')).toHaveValue('afbreken');
+  await page.fill('.sheet input[name="name"]', 'Haringen tellen');
+  await page.click('.sheet .link.strong');
+  await expect(page.locator('.group:has-text("Afbreken") .row', { hasText: 'Haringen tellen' })).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
+test('standaardlijst: de plus onder een categorie of moment vult die alvast in', async ({ page }) => {
+  const errors = await openApp(page);
+  await newList(page, 'Leeg');
+  const tpl = await page.evaluate(() => route().id);
+  const cat = await page.evaluate(() => categories()[2].id);
+  await page.click(`[data-act="new-item"][data-v="${cat}"]`);
+  await expect(page.locator('.sheet select[name="category"]')).toHaveValue(cat);
+  await page.fill('.sheet input[name="name"]', 'Snijplank');
+  await page.click('.sheet .link.strong');
+  await expect(page.locator(`.group:has([data-v="${cat}"]) .row[data-id]`)).toContainText('Snijplank');
+
+  await page.goto(`/#/lijst/${tpl}/checklists`);
+  await page.click('[data-act="new-task"][data-v="afbreken"]');
+  await expect(page.locator('.sheet select[name="phase"]')).toHaveValue('afbreken');
+  await page.fill('.sheet input[name="name"]', 'Luifel drogen');
+  await page.click('.sheet .link.strong');
+  await expect(page.locator('.group:has([data-v="afbreken"]) .row[data-id]')).toContainText('Luifel drogen');
+  expect(errors).toEqual([]);
+});
+
+test('slepen naar de plusregel van een leeg hoofdstukje erboven zet het daar neer', async ({ page }) => {
+  const errors = await openApp(page);
+  await newTrip(page);
+  const [cat, name] = await page.evaluate(async () => {
+    const id = route().id, [, empty, from] = categories();
+    for (const r of tripItems(id).filter(r => r.category === empty.id)) await Store.remove(r);
+    return [empty.id, tripItems(id).filter(r => r.category === from.id).sort(byOrder)[0].name];
+  });
+  const add = `.row.add:has([data-v="${cat}"])`;
+  await page.locator(add).evaluate(el => el.scrollIntoView({ block: 'center' }));
+  await page.waitForTimeout(300);
+  await dragRow(page, `.row:has(.name:text-is("${name}"))`, add, 'above');
+  await expect(page.locator(`.group:has(${add}) .row[data-id]`)).toHaveCount(1);
+  expect(await page.evaluate(n => tripItems(route().id).find(r => r.name === n).category, name)).toBe(cat);
+  await expect(page.locator('.sheet-wrap')).toHaveCount(0);
   expect(errors).toEqual([]);
 });

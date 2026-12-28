@@ -49,7 +49,7 @@ test('wat de ene telefoon afvinkt, ziet de andere', async ({ browser }) => {
 
   // A maakt een reis
   await a.page.goto('/#/');
-  await a.page.click('#addBtn');
+  await a.page.click('[data-act="new-trip"]');
   await a.page.click('.sheet .link.strong');
   await expect(a.page).toHaveURL(/#\/reis\//);
   const url = a.page.url();
@@ -103,7 +103,7 @@ test('naar rechts vegen op de ene telefoon: de andere ziet het bij Nog kopen, en
   const b = await phone(browser, server);
   await expect(a.page.locator('#toast')).toContainText('Gekoppeld!');   // anders vervangt die melding straks de herstelbalk
   await a.page.goto('/#/');
-  await a.page.click('#addBtn');
+  await a.page.click('[data-act="new-trip"]');
   await a.page.click('.sheet .link.strong');
   await expect(a.page).toHaveURL(/#\/reis\//);
 

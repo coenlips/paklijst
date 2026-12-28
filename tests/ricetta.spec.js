@@ -18,9 +18,9 @@ async function open(page, { key = KEY, answer = () => null } = {}) {
     return reply(200, { ok: true });
   });
   await page.goto('/');
-  await page.waitForSelector('#addBtn');
+  await page.waitForSelector('[data-act="new-trip"]');
   await page.evaluate(k => ls.set('paklijst-ricetta-key', k), key);
-  await page.click('#addBtn');
+  await page.click('[data-act="new-trip"]');
   await page.click('.sheet .link.strong');
   await expect(page).toHaveURL(/#\/reis\//);
   await page.click('.round-toggle');
@@ -39,7 +39,7 @@ const names = sent => sent.flatMap(s => s.items || []).map(i => i.text);
 test('via het formulier op Nog kopen: gaat vanzelf en gebundeld naar Ricetta, de vaste kooplijst niet', async ({ page }) => {
   const { errors, sent } = await open(page);
   for (const n of ['Houtskool', 'Aanmaakblokjes']) {
-    await page.click('#addBtn');
+    await page.click('[data-act="new-trip-task"][data-v="kopen"]');
     await page.fill('.sheet input[name="name"]', n);
     await page.selectOption('.sheet select[name="phase"]', 'kopen');
     await page.click('.sheet .link.strong');
