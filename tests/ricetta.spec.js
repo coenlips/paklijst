@@ -254,7 +254,7 @@ test('hier afvinken: ook in Ricetta; weer uitvinken zet het daar weer open', asy
   };
   await tick(true);
   await expect.poll(() => sent.length, { timeout: 12000 }).toBe(2);   // vanzelf
-  expect(sent[1].remove).toEqual(['af_' + id]);
+  expect(sent[1].remove).toContain('af_' + id);
   await flush(page);
   expect(sent.length).toBe(2);
   await tick(false);
@@ -268,7 +268,7 @@ test('hier afvinken: ook in Ricetta; weer uitvinken zet het daar weer open', asy
   // nog eens afvinken werkt ook na het opnieuw sturen
   await tick(true);
   await flush(page);
-  expect(sent[3].remove).toEqual(['af_' + id]);
+  expect(sent[3].remove).toContain('af_' + id);
 });
 
 test('uit Ricetta afgevinkt gaat niet nog een keer terug; niet verstuurd en afgevinkt gaat nergens heen', async ({ page }) => {
@@ -313,4 +313,44 @@ test('uitgevinkt en nog niet doorgegeven: het oude vinkje in Ricetta zet het hie
   await flush(page);
   expect(sent.at(-1).items).toEqual([{ text: 'Paracord', ref: id }]);
   await expect(page.locator('.row', { hasText: 'Paracord' })).toContainText('in Ricetta');
+});
+
+test('in Ricetta weer uitgevinkt: hier ook weer open, maar niet zolang Ricetta het vinkje nog moet verwerken', async ({ page }) => {
+  const { errors, sent, status } = await open(page);
+  const a = await add(page, 'Paracord'), b = await add(page, 'Klapkrukje');
+  await flush(page);
+  const checked = async id => (await get(page, id)).checked;
+  // a: in Ricetta afgevinkt en daar weer uitgevinkt
+  status.checked = [a]; status.open = [b];
+  await fromR(page);
+  expect(await checked(a)).toBe(true);
+  status.checked = []; status.open = [a, b];
+  await fromR(page);
+  expect(await checked(a)).toBe(false);
+  // b: hier afgevinkt; Ricetta heeft dat nog niet verwerkt en meldt 'open'
+  await page.click('.row:has-text("Klapkrukje") .check');
+  await expect.poll(() => checked(b)).toBe(true);
+  await flush(page);
+  const [tk, af] = sent.at(-1).remove;
+  expect(af).toBe('af_' + b);
+  expect(tk).toMatch(new RegExp(`^tk_[a-z0-9]+_${b}$`));
+  await fromR(page);
+  expect(await checked(b)).toBe(true);
+  // een merkje van een ouder vinkje telt niet, dat van dit vinkje wel
+  status.dropped = [`un_abc_${b}`];
+  await fromR(page);
+  expect(await checked(b)).toBe(true);
+  status.dropped = [tk.replace('tk_', 'un_')];
+  const n = sent.length;
+  await fromR(page);
+  expect(await checked(b)).toBe(false);
+  await flush(page);
+  expect(sent.length).toBe(n);   // staat daar al open: niets terugsturen
+  // opnieuw afvinken: het oude merkje maakt dat niet ongedaan
+  await page.click('.row:has-text("Klapkrukje") .check');
+  await expect.poll(() => checked(b)).toBe(true);
+  await flush(page);
+  await fromR(page);
+  expect(await checked(b)).toBe(true);
+  expect(errors).toEqual([]);
 });
