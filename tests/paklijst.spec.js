@@ -1245,6 +1245,7 @@ test('afgevinkt hoofdstukje klapt na 5 seconden in en blijft standaard dicht', a
 
   // ook bij Nog kopen of doen
   await page.click('.round-toggle');
+  await expect(page.locator('.group-head[data-v$="kopen"]')).toHaveAttribute('aria-expanded', 'true');
   const buy = await page.evaluate(async () => {
     const id = route().id;
     await Store.save(tripTasks(id).filter(t => t.phase === 'kopen').map(t => ({ ...t, checked: true })));
