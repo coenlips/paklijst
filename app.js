@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.25.1';
+const APP_VERSION = '1.26.0';
 
 /* ---------- Hulpjes ---------- */
 
@@ -447,6 +447,66 @@ function viewTrips() {
   return html;
 }
 
+/* ----- Afgevinkte hoofdstukjes inklappen ----- */
+// Is op een reis alles in een hoofdstukje afgevinkt, dan klapt het na 5 seconden in. Daarna staat het bij het openen
+// van de reis meteen dicht. Zelf openklappen kan; dat geldt tot je naar een ander scherm gaat.
+
+const Fold = (() => {
+  const WAIT = 5000;
+  const todo = new Set(), opened = new Set(), foldAt = new Map();   // nog niet klaar; zelf geopend; blijft nog even open tot
+  let timer = null, touching = false, scrolled = 0;
+
+  function closed(key, done) {
+    if (!done) { todo.add(key); opened.delete(key); foldAt.delete(key); return ui.collapsed.has(key); }
+    if (todo.delete(key)) { foldAt.set(key, Date.now() + WAIT); opened.delete(key); plan(); }   // net klaar
+    if (ui.collapsed.has(key)) return true;
+    // open tot fold() hem sluit: alleen die houdt op zijn plek wat je bekijkt
+    return !opened.has(key) && !foldAt.has(key);
+  }
+  function set(key, close) {
+    ui.collapsed[close ? 'add' : 'delete'](key);
+    opened[close ? 'delete' : 'add'](key);
+  }
+  function plan() {
+    clearTimeout(timer);
+    if (foldAt.size) timer = setTimeout(fold, Math.max(0, Math.min(...foldAt.values()) - Date.now()));
+  }
+  function fold() {
+    // niet onder je vinger, tijdens het scrollen of terwijl je iets zoekt (dan zou het toetsenbord dichtgaan)
+    if (touching || ui.dragging || Date.now() - scrolled < 400 || document.activeElement?.id === 'tripSearch') { timer = setTimeout(fold, 400); return; }
+    for (const [key, at] of foldAt) if (at <= Date.now()) foldAt.delete(key);
+    keepPlace(render);
+    plan();
+  }
+  // Opnieuw tekenen zonder dat wat je bekijkt verspringt als er iets boven inklapt
+  function keepPlace(draw) {
+    const places = () => $$('.group-head, li[data-id]', $('#view')).map(el => ({ key: el.dataset.v || el.dataset.id, head: !!el.dataset.v, top: el.getBoundingClientRect().top }));
+    const edge = $('.topbar').getBoundingClientRect().bottom;
+    const before = places();
+    draw();
+    const after = new Map(places().map(p => [p.key, p.top]));
+    const seen = before.find(p => p.top >= edge && p.top < innerHeight && after.has(p.key));
+    const above = before.filter(p => p.head && p.top < edge).pop();
+    const by = seen ? after.get(seen.key) - seen.top : above && after.has(above.key) ? after.get(above.key) - edge - 8 : 0;
+    if (Math.abs(by) <= 1) return;
+    scrollBy(0, by);
+    lastY = Math.max(0, scrollY);
+    // bijna bovenaan uitgekomen: daar hoort de filterbalk er te staan
+    if (lastY <= 160 && ui.barHidden) { ui.barHidden = false; $('#filterbar')?.classList.remove('tucked'); }
+  }
+  // ander scherm: wat klaar is, staat bij terugkomst meteen dicht
+  function reset() { clearTimeout(timer); todo.clear(); opened.clear(); foldAt.clear(); }
+
+  // het einde luisteren we af op de regel zelf: is die intussen opnieuw getekend, dan komt het niet meer bij het venster aan
+  const touched = e => { touching = e.touches.length > 0; };
+  addEventListener('touchstart', e => {
+    touched(e);
+    for (const n of ['touchend', 'touchcancel']) e.target.addEventListener(n, touched, { passive: true });
+  }, { capture: true, passive: true });
+  addEventListener('scroll', () => { scrolled = Date.now(); }, { passive: true });
+  return { closed, set, reset };
+})();
+
 /* ----- Eén reis: inpakken ----- */
 
 function personChip(id, small) {
@@ -487,7 +547,9 @@ function viewTripItems(trip) {
     const rows = shown.filter(r => inCat.includes(r)).sort((a, b) => byOrder(a, b) || personOrder(a) - personOrder(b));
     const cp = progress(inCat);
     const key = trip.id + c.id;
-    const closed = !q && ui.collapsed.has(key);
+    // alles van iedereen, ook als er op een persoon is gefilterd
+    const whole = all.filter(r => c.id === '_overig' ? !known.has(r.category) : r.category === c.id);
+    const closed = Fold.closed(key, whole.length > 0 && whole.every(r => r.checked)) && !q;
     const full = cp.total > 0 && cp.done === cp.total;
     const add = c.id === '_overig' ? '' : addRow('new-trip-item', c.id, c.name);
     html += `<section class="group${full ? ' complete' : ''}">
@@ -627,8 +689,8 @@ function viewTripTasks(trip) {
     const list = all.filter(t => t.phase === ph.id).sort(byOrder);
     const p = progress(list);
     const key = trip.id + ph.id;
-    const closed = ui.collapsed.has(key) ?? false;
     const full = p.total > 0 && p.done === p.total;
+    const closed = Fold.closed(key, full);
     html += `<section class="group phase${full ? ' complete' : ''}">
       <button class="group-head" data-act="collapse" data-v="${key}" aria-expanded="${!closed}">
         <span class="gicon">${ph.icon}</span><span class="gname">${ph.name}<small>${ph.hint}</small></span>
@@ -1710,11 +1772,11 @@ document.addEventListener('click', async e => {
     case 'filter-menu': ui.filterOpen = !ui.filterOpen; render(); break;
     case 'hide-done': ui.hideDone = !ui.hideDone; ls.set('paklijst-hide-done', ui.hideDone); render(); break;
     case 'hide-trailer': ui.hideTrailer = !ui.hideTrailer; ls.set('paklijst-hide-trailer', ui.hideTrailer); render(); break;
-    case 'collapse': ui.collapsed.has(v) ? ui.collapsed.delete(v) : ui.collapsed.add(v); render(); break;
+    case 'collapse': Fold.set(v, b.getAttribute('aria-expanded') === 'true'); render(); break;
     case 'collapse-all': {
       const heads = $$('.group-head[data-act="collapse"]', $('#view'));
       const close = heads.some(h => h.getAttribute('aria-expanded') !== 'false');
-      heads.forEach(h => close ? ui.collapsed.add(h.dataset.v) : ui.collapsed.delete(h.dataset.v));
+      heads.forEach(h => Fold.set(h.dataset.v, close));
       render();
       break;
     }
@@ -1800,7 +1862,7 @@ document.addEventListener('submit', async e => {
 });
 
 $('#backBtn').addEventListener('click', e => { location.hash = e.currentTarget.dataset.to || '#/'; });
-addEventListener('hashchange', () => { render(); scrollTo(0, 0); document.body.classList.remove('tabs-hidden'); });
+addEventListener('hashchange', () => { Fold.reset(); render(); scrollTo(0, 0); document.body.classList.remove('tabs-hidden'); });
 addEventListener('online', () => RicettaAuto.schedule(1000));
 document.addEventListener('visibilitychange', () => {
   const r = route();

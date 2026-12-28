@@ -21,6 +21,7 @@ je opent hem in Safari, zet hem op je beginscherm en daarna werkt hij als een ge
 - **Aantal** bij elk item (met − en +), in de standaardlijst en op de reis; wordt als bijv. "4× Stoelen" getoond.
 - **Wie pakt in**: per item in een standaardlijst aangeven wie het standaard inpakt (los per item of snel achter elkaar met de knoppen bovenaan); bij een nieuwe reis staat het dan bij die persoon.
 - **Van wie** los van **wie pakt in**: in een standaardlijst vink je bij een item één of meer reizigers aan; op de reis krijgt ieder aangevinkte reiziger die meegaat een eigen regel. een item kan van Ella zijn en door Anne ingepakt worden. Bij een reiziger stel je in wie diens spullen inpakt (bijv. bij kinderen). Spullen van iemand die niet meegaat, komen niet op de reis. Op de reis filter je op wie inpakt of van wie het is, in één smalle filterbalk die bij omlaag scrollen wegschuift en bij omhoog scrollen terugkomt.
+- **Klaar is dicht**: is in een blok alles afgevinkt, dan klapt het na 5 seconden in en blijft het dicht tot je het zelf openklapt.
 - **Afvinken** per reis, met voortgang per categorie en per persoon, filter op persoon, ingepakte dingen verbergen,
   en zie wie iets heeft afgevinkt. Zelf iets toevoegen kan ook meteen op de basislijst.
 - **Checklists** per moment (per standaardlijst): voorbereiden, inladen, vertrekcheck, opbouwen, afbreken en thuiskomst.
