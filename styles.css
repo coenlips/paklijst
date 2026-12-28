@@ -79,16 +79,6 @@ body.tabs-hidden .tabbar { transform: translateY(100%); }
 .tabbar a.on { color: var(--green); }
 .tabbar a.on span { filter: none; opacity: 1; }
 
-/* Plusknop */
-.fab {
-  position: fixed; right: 18px; bottom: calc(84px + var(--bottom)); z-index: 15;
-  width: 58px; height: 58px; border-radius: 50%; border: 0;
-  background: var(--orange); color: #fff; box-shadow: 0 6px 18px rgba(217, 115, 59, .4);
-  display: grid; place-items: center;
-}
-.fab svg { width: 28px; height: 28px; stroke-width: 2.4; }
-.fab:active { transform: scale(.94); }
-
 main { max-width: 720px; margin: 0 auto; padding: 14px 14px 40px; }
 
 /* Kaarten */
@@ -184,7 +174,8 @@ main { max-width: 720px; margin: 0 auto; padding: 14px 14px 40px; }
 .row:last-child { border-bottom: 0; }
 .row .check { flex: 1; display: flex; align-items: center; gap: 12px; padding: 11px 6px 11px 14px; border: 0; background: none; text-align: left; min-height: 52px; }
 .row.plain .check, .row.add .check { padding-left: 16px; }
-.row.add .check { min-height: 46px; font-size: 15px; }
+.row.add .check { min-height: 48px; color: var(--green); font-weight: 600; }
+.row.add svg { flex: none; width: 26px; height: 26px; padding: 2px; }
 .box { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; transition: background .15s, border-color .15s; }
 .box svg { width: 16px; height: 16px; stroke-width: 3; color: #fff; opacity: 0; }
 .row.checked .box { background: var(--green); border-color: var(--green); }
@@ -371,11 +362,7 @@ html, body, button, a, label, input, select, textarea { touch-action: manipulati
 .snack-tx b { display: block; font-size: 15px; }
 .snack-tx small { display: block; font-size: 13px; opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .toast button { flex: none; border: 0; background: var(--orange); color: #fff; font-weight: 750; font-size: 14px; padding: 9px 14px; border-radius: 999px; white-space: nowrap; }
-.fab { transition: transform .25s ease; }
-body.snack .fab { transform: translateY(-70px); }
-/* tabbalk weg: plusknop en meldingen zakken mee */
-body.tabs-hidden .fab { transform: translateY(66px); }
-body.tabs-hidden.snack .fab { transform: translateY(-4px); }
+/* tabbalk weg: meldingen zakken mee */
 body.tabs-hidden .toast { bottom: calc(80px + var(--bottom)); }
 body.tabs-hidden .toast.has-action { bottom: calc(24px + var(--bottom)); }
 .toast { transition: opacity .2s, transform .2s, bottom .25s ease; }

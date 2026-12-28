@@ -3,7 +3,7 @@
 // Paklijst – inpakken voor de vakantie met de vouwwagen.
 // Versie: major.minor.patch (hele punt = grote vernieuwing, tiende = nieuwe functie, honderdste = kleine aanpassing).
 // Verhoog bij elke wijziging ook VERSION in sw.js.
-const APP_VERSION = '1.24.0';
+const APP_VERSION = '1.25.0';
 
 /* ---------- Hulpjes ---------- */
 
@@ -343,9 +343,6 @@ function render() {
   }
   const tab = { reis: 'reizen', lijst: 'lijsten', basislijst: 'lijsten', vouwwagen: 'lijsten' }[r.name] || r.name;
   $$('#tabbar a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
-  const fab = { reizen: 'Nieuwe reis', reis: r.sub === 'vouwwagen' ? 'Iets bijzetten' : 'Iets toevoegen', lijsten: 'Nieuwe lijst', lijst: r.sub === 'checklists' ? 'Nieuwe taak' : 'Nieuw item' }[r.name] ?? '';
-  $('#addBtn').hidden = !fab;
-  $('#addBtn').setAttribute('aria-label', fab);
   const focused = document.activeElement && document.activeElement.id;
   const caret = focused && document.activeElement.selectionStart;
   view.innerHTML = html;
@@ -399,10 +396,16 @@ const ICON = {
   edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>',
   basket: '<svg viewBox="0 0 24 24"><path d="M3 10h18l-2 10H5L3 10zM8 10l3-6M16 10l-3-6M9 15l2.2 2.2L15.2 13"/></svg>',
   x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   fold: '<svg viewBox="0 0 24 24"><path d="M7 4l5 5 5-5M7 20l5-5 5 5"/></svg>',
   unfold: '<svg viewBox="0 0 24 24"><path d="M7 9l5-5 5 5M7 15l5 5 5-5"/></svg>',
   trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/></svg>',
 };
+
+// Lege regel met een plus, onderaan elk hoofdstukje: toevoegen in dat hoofdstukje
+const addRow = (act, v, name) => `<li class="row add"><button class="check" data-act="${act}" data-v="${esc(v)}" aria-label="Toevoegen aan ${esc(name)}">${ICON.plus}</button></li>`;
+// Zelfde regel onder de reizen en de lijsten; die hebben geen hoofdstukjes, dus met tekst erbij
+const addCard = (act, label) => `<section class="group"><ul class="rows"><li class="row add"><button class="check" data-act="${act}">${ICON.plus}<span class="label">${label}</span></button></li></ul></section>`;
 
 /* ----- Reizen ----- */
 
@@ -439,6 +442,7 @@ function viewTrips() {
       <button class="btn big" data-act="new-trip">Nieuwe reis</button></div>`;
   }
   html += now.map(tripCard).join('');
+  if (trips.length) html += addCard('new-trip', 'Nieuwe reis');
   if (past.length) html += `<h3 class="section-title">Eerdere reizen</h3>` + past.map(tripCard).join('');
   return html;
 }
@@ -469,28 +473,32 @@ function viewTripItems(trip) {
   if (p.total && p.done === p.total) html += `<div class="card done-card">🎉 Alles ingepakt! Nog even de <a href="#/reis/${trip.id}/vouwwagen">vertrekcheck</a> doen.</div>`;
 
   html += filterBar(all, travellers, field, progress(list));
-
-  const onBuy = buyNames(tripTasks(trip.id));
+  if (!all.length) html += `<div class="empty"><p>Deze lijst is nog leeg. Tik bij een categorie op de plus om iets toe te voegen.</p></div>`;
+  // Lege categorieën staan er ook, om iets toe te voegen; niet bij zoeken of een filter op persoon, behalve als er dan niets overblijft
   const cats = categories();
   const known = new Set(cats.map(c => c.id));
+  const showEmpty = !all.length || !q && (ui.personFilter === 'all' || !list.some(r => known.has(r.category)));
+
+  const onBuy = buyNames(tripTasks(trip.id));
   const groups = [...cats, { id: '_overig', name: 'Overig', icon: '📦' }];
   for (const c of groups) {
     const inCat = list.filter(r => c.id === '_overig' ? !known.has(r.category) : r.category === c.id);
-    if (!inCat.length) continue;
+    if (!inCat.length && (!showEmpty || c.id === '_overig')) continue;
     const rows = shown.filter(r => inCat.includes(r)).sort((a, b) => byOrder(a, b) || personOrder(a) - personOrder(b));
     const cp = progress(inCat);
     const key = trip.id + c.id;
     const closed = !q && ui.collapsed.has(key);
-    html += `<section class="group${cp.done === cp.total ? ' complete' : ''}">
+    const full = cp.total > 0 && cp.done === cp.total;
+    const add = c.id === '_overig' ? '' : addRow('new-trip-item', c.id, c.name);
+    html += `<section class="group${full ? ' complete' : ''}">
       <button class="group-head" data-act="collapse" data-v="${esc(key)}" aria-expanded="${!closed}">
         <span class="gicon">${esc(c.icon || '📦')}</span><span class="gname">${esc(c.name)}</span>
-        <span class="gcount">${cp.done === cp.total ? ICON.check : `${cp.done}/${cp.total}`}</span><span class="chev${closed ? '' : ' open'}">${ICON.chevron}</span>
+        <span class="gcount">${full ? ICON.check : cp.total ? `${cp.done}/${cp.total}` : ''}</span><span class="chev${closed ? '' : ' open'}">${ICON.chevron}</span>
       </button>
-      ${closed ? '' : rows.length ? `<ul class="rows"${q ? '' : ` data-drop="tripItem" data-owner="${trip.id}" data-group="${esc(c.id)}"`}>${rows.map(r => itemRow(r, onBuy)).join('')}</ul>` : `<p class="muted small pad">Alles ingepakt.</p>`}
+      ${closed ? '' : `${rows.length || !inCat.length ? '' : '<p class="muted small pad">Alles ingepakt.</p>'}${rows.length || add ? `<ul class="rows"${q ? '' : ` data-drop="tripItem" data-owner="${trip.id}" data-group="${esc(c.id)}"`}>${rows.map(r => itemRow(r, onBuy)).join('')}${add}</ul>` : ''}`}
     </section>`;
   }
-  if (!all.length) html += `<div class="empty"><p>Deze lijst is nog leeg. Voeg iets toe met de plusknop.</p></div>`;
-  else if (q && !list.length) html += `<div class="empty"><p>Niets gevonden voor “${esc(ui.tripSearch.trim())}”.</p></div>`;
+  if (all.length && q && !list.length) html += `<div class="empty"><p>Niets gevonden voor “${esc(ui.tripSearch.trim())}”.</p></div>`;
   return html;
 }
 
@@ -614,16 +622,17 @@ function viewTripTasks(trip) {
   setTimeout(() => fromRicetta(trip, { quiet: true }), 0);
   const tp = progress(all);
   let html = `<div class="count-row"><h2>✅ Nog kopen of doen</h2><span class="count-tools"><button class="fold-all" data-act="collapse-all" aria-label="Alles inklappen"></button><span class="count-pill">${tp.done}/${tp.total}</span></span></div>`;
+  if (!all.length) html += `<div class="empty"><p>Nog geen checklists. Tik op een plus, of kies ⋯ → Bijwerken vanuit de standaardlijsten.</p></div>`;
   for (const ph of DEFAULTS.PHASES) {
     const list = all.filter(t => t.phase === ph.id).sort(byOrder);
-    if (!list.length) continue;
     const p = progress(list);
     const key = trip.id + ph.id;
     const closed = ui.collapsed.has(key) ?? false;
-    html += `<section class="group phase${p.done === p.total ? ' complete' : ''}">
+    const full = p.total > 0 && p.done === p.total;
+    html += `<section class="group phase${full ? ' complete' : ''}">
       <button class="group-head" data-act="collapse" data-v="${key}" aria-expanded="${!closed}">
         <span class="gicon">${ph.icon}</span><span class="gname">${ph.name}<small>${ph.hint}</small></span>
-        <span class="gcount">${p.done === p.total ? ICON.check : `${p.done}/${p.total}`}</span><span class="chev${closed ? '' : ' open'}">${ICON.chevron}</span>
+        <span class="gcount">${full ? ICON.check : p.total ? `${p.done}/${p.total}` : ''}</span><span class="chev${closed ? '' : ' open'}">${ICON.chevron}</span>
       </button>
       ${closed ? '' : `<ul class="rows" data-drop="tripTask" data-owner="${trip.id}" data-group="${ph.id}">${list.map(t => {
         const by = t.checked && t.checkedBy && Store.get(t.checkedBy);
@@ -632,11 +641,10 @@ function viewTripTasks(trip) {
           <span class="label"><span class="name">${esc(t.name)}</span>${meta ? `<span class="meta">${meta}</span>` : ''}</span></button>
           <button class="icon-btn edit" data-act="edit-trip-task" data-id="${t.id}" aria-label="Wijzig ${esc(t.name)}">${ICON.edit}</button>
           <button class="icon-btn del" data-act="del-trip-task" data-id="${t.id}" aria-label="Verwijder ${esc(t.name)}">${ICON.x}</button></li>`;
-      }).join('')}</ul>
-      ${ph.id === 'kopen' || p.done ? `<div class="pad btn-row">${ph.id === 'kopen' && p.done < p.total ? `<button class="btn small" data-act="to-ricetta">🛒 Naar Ricetta</button>` : ''}${ph.id === 'kopen' && list.some(t => t.ricettaAt) ? `<button class="btn small ghost" data-act="from-ricetta">🔄 Bijwerken uit Ricetta</button>` : ''}${p.done ? `<button class="btn small ghost" data-act="reset-phase" data-v="${ph.id}">Opnieuw beginnen</button>` : ''}</div>` : ''}`}
+      }).join('')}${addRow('new-trip-task', ph.id, ph.name)}</ul>
+      ${(ph.id === 'kopen' && p.total) || p.done ? `<div class="pad btn-row">${ph.id === 'kopen' && p.done < p.total ? `<button class="btn small" data-act="to-ricetta">🛒 Naar Ricetta</button>` : ''}${ph.id === 'kopen' && list.some(t => t.ricettaAt) ? `<button class="btn small ghost" data-act="from-ricetta">🔄 Bijwerken uit Ricetta</button>` : ''}${p.done ? `<button class="btn small ghost" data-act="reset-phase" data-v="${ph.id}">Opnieuw beginnen</button>` : ''}</div>` : ''}`}
     </section>`;
   }
-  if (!all.length) html += `<div class="empty"><p>Geen checklists. Kies ⋯ → Bijwerken vanuit de standaardlijsten.</p></div>`;
   return html;
 }
 
@@ -649,7 +657,8 @@ function viewTemplates() {
     <span class="tpl-icon">${esc(t.icon || '📋')}</span>
     <span><h2>${esc(t.name)}</h2><p class="muted">🎒 ${plural(tplItems(t.id).length, 'ding', 'dingen')} · ✅ ${plural(tplTasks(t.id).length, 'checklist-taak', 'checklist-taken')}</p></span>
   </a>`).join('');
-  if (!list.length) html += `<div class="empty"><p>Nog geen standaardlijst.</p><button class="btn big" data-act="new-tpl">Nieuwe lijst</button></div>`;
+  if (list.length) html += addCard('new-tpl', 'Nieuwe lijst');
+  else html += `<div class="empty"><p>Nog geen standaardlijst.</p><button class="btn big" data-act="new-tpl">Nieuwe lijst</button></div>`;
   html += `<div class="pad center"><button class="btn ghost" data-act="categories">Categorieën beheren</button></div>`;
   return html;
 }
@@ -689,7 +698,7 @@ function viewBase(tpl) {
       <button class="group-head" data-act="collapse" data-v="${key}" aria-expanded="${!closed}"><span class="gicon">${esc(c.icon || '📦')}</span><span class="gname">${esc(c.name)}</span><span class="gcount">${list.length}</span><span class="chev${closed ? '' : ' open'}">${ICON.chevron}</span></button>
       ${closed ? '' : `<ul class="rows"${q ? '' : ` data-drop="item" data-owner="${tpl.id}" data-group="${esc(c.id)}"`}>${list.map(i => `<li data-id="${i.id}" class="row plain${ui.assign && !i.perPerson && (af === 'owner' ? ownersOf(i).includes(ui.assign) : i.packer === ui.assign) ? ' assigned' : ''}"><button class="check" data-act="${ui.assign ? 'assign-item' : 'edit-item'}" data-id="${i.id}"><span class="label"><span class="name">${qtyText(i)}${nameWithBuy(i, onBuy)}</span>
         <span class="meta">${i.perPerson ? '<span class="tag">👤 per persoon</span>' : tplWho(i)}${stayTag(i)}${i.weather ? `<span class="tag">${WEATHER[i.weather].icon} ${i.weather}</span>` : ''}</span></span></button></li>`).join('')}
-        ${c.id === '_overig' ? '' : `<li class="row add"><button class="check" data-act="new-item" data-v="${c.id}"><span class="label muted">+ Toevoegen aan ${esc(c.name)}</span></button></li>`}</ul>`}
+        ${c.id === '_overig' ? '' : addRow('new-item', c.id, c.name)}</ul>`}
     </section>`;
   }
   return html;
@@ -703,7 +712,7 @@ function viewTasks(tpl) {
     html += `<section class="group phase">
       <button class="group-head" data-act="collapse" data-v="${key}" aria-expanded="${!closed}"><span class="gicon">${ph.icon}</span><span class="gname">${ph.name}<small>${ph.hint}</small></span><span class="gcount">${list.length}</span><span class="chev${closed ? '' : ' open'}">${ICON.chevron}</span></button>
       ${closed ? '' : `<ul class="rows" data-drop="task" data-owner="${tpl.id}" data-group="${ph.id}">${list.map(t => `<li class="row plain" data-id="${t.id}"><button class="check" data-act="edit-task" data-id="${t.id}"><span class="label"><span class="name">${esc(t.name)}</span></span></button></li>`).join('')}
-        <li class="row add"><button class="check" data-act="new-task" data-v="${ph.id}"><span class="label muted">+ Toevoegen</span></button></li></ul>`}
+        ${addRow('new-task', ph.id, ph.name)}</ul>`}
     </section>`;
   }
   return html;
@@ -1146,20 +1155,19 @@ function switchTrip(current) {
 
 /* ----- Nog kopen of doen: zelf iets bijzetten ----- */
 
-function tripTaskForm(trip, t) {
+function tripTaskForm(trip, t, phase) {
   const tpls = tripTemplates(trip).filter(id => Store.get(id));
   return `<label>Wat<input name="name" required value="${esc(t?.name || '')}" autocomplete="off"></label>
-    <label>Moment<select name="phase">${options(DEFAULTS.PHASES.map(p => [p.id, `${p.icon} ${p.name}`]), t?.phase || ls.get('paklijst-last-phase', 'kopen'))}</select></label>
+    <label>Moment<select name="phase">${options(DEFAULTS.PHASES.map(p => [p.id, `${p.icon} ${p.name}`]), t?.phase || phase)}</select></label>
     <label>Notitie<input name="note" value="${esc(t?.note || '')}" placeholder="Bijv. bij de bouwmarkt" autocomplete="off"></label>
     ${t || !tpls.length ? '' : `<label>Ook op een standaardlijst zetten (voor volgende reizen)<select name="toTpl">${options([['', 'Nee, alleen deze reis'], ...tpls.map(id => [id, `${Store.get(id).icon || ''} ${Store.get(id).name}`])], '')}</select></label>`}`;
 }
 
-function addTripTask(trip) {
-  sheet('Iets bijzetten', tripTaskForm(trip, null), {
+function addTripTask(trip, inPhase) {
+  sheet('Iets bijzetten', tripTaskForm(trip, null, inPhase), {
     submit: 'Voeg toe',
     onSubmit: async fd => {
       const name = fd.get('name').trim(), phase = fd.get('phase');
-      ls.set('paklijst-last-phase', phase);
       const recs = [];
       let sourceId = null;
       if (fd.get('toTpl')) {
@@ -1398,12 +1406,12 @@ async function shareTrip(trip, onlyMissing) {
 
 /* ----- Items op een reis ----- */
 
-function tripItemForm(trip, r, pre) {
+function tripItemForm(trip, r, pre, cat) {
   const v = r || pre;   // bij kopiëren: de waarden van het origineel
   const ps = (trip.people || []).map(id => Store.get(id)).filter(Boolean);
   return `<label>Wat<input name="name" required value="${esc(v?.name || '')}" autocomplete="off"${r ? '' : ' autofocus'}></label>
     ${qtyField(v)}
-    <label>Categorie<select name="category">${catOptions(v?.category || ls.get('paklijst-last-cat', categories()[0]?.id))}</select></label>
+    <label>Categorie<select name="category">${catOptions(v?.category || cat)}</select></label>
     ${ps.length ? (() => {
       const pick = ui.personFilter !== 'all' && ui.personFilter !== 'shared' ? ui.personFilter : '';
       const owner = v ? ownerOf(v) || '' : ui.personMode === 'owner' ? pick : '';
@@ -1420,15 +1428,14 @@ function tripItemForm(trip, r, pre) {
     ${r ? '' : `<label>Ook op een standaardlijst zetten (voor volgende reizen)<select name="toTpl">${options([['', 'Nee, alleen deze reis'], ...tripTemplates(trip).map(id => [id, `${Store.get(id).icon || ''} ${Store.get(id).name}`])], pre ? '' : tripTemplates(trip)[0] || '')}</select></label>`}`;
 }
 
-function addTripItem(trip, pre) {
-  sheet(pre ? 'Kopie maken' : 'Iets toevoegen', tripItemForm(trip, null, pre), {
+function addTripItem(trip, pre, cat) {
+  sheet(pre ? 'Kopie maken' : 'Iets toevoegen', tripItemForm(trip, null, pre, cat), {
     submit: pre ? 'Kopieer' : 'Voeg toe',
     onSubmit: async fd => {
       const home = trip;
       trip = Store.get(fd.get('toTrip')) || trip;
       const name = fd.get('name').trim();
       const category = fd.get('category');
-      ls.set('paklijst-last-cat', category);
       const recs = [];
       let sourceId = null;
       if (fd.get('toTpl')) {
@@ -1709,6 +1716,8 @@ document.addEventListener('click', async e => {
       } else await saveItem({ ...rec, packer: rec.packer === ui.assign ? null : ui.assign }, rec);
       break;
     }
+    case 'new-trip-item': if (trip) addTripItem(trip, null, v); break;
+    case 'new-trip-task': if (trip) addTripTask(trip, v); break;
     case 'new-item': editItem(null, v); break;
     case 'categories': manageCategories(); break;
     case 'edit-task': if (rec) editTask(rec); break;
@@ -1770,13 +1779,6 @@ document.addEventListener('submit', async e => {
   render();
 });
 
-$('#addBtn').addEventListener('click', () => {
-  const r = route();
-  if (r.name === 'reis' && Store.get(r.id)) r.sub === 'vouwwagen' ? addTripTask(Store.get(r.id)) : addTripItem(Store.get(r.id));
-  else if (r.name === 'lijst' && Store.get(r.id)) r.sub === 'checklists' ? editTask(null) : editItem(null, categories()[0]?.id);
-  else if (r.name === 'lijsten') newTemplate();
-  else newTrip();
-});
 $('#backBtn').addEventListener('click', e => { location.hash = e.currentTarget.dataset.to || '#/'; });
 addEventListener('hashchange', () => { render(); scrollTo(0, 0); document.body.classList.remove('tabs-hidden'); });
 addEventListener('online', () => RicettaAuto.schedule(1000));
@@ -1819,6 +1821,9 @@ const Drag = (() => {
       const r = target.getBoundingClientRect();
       ul.insertBefore(li, d.y < r.top + r.height / 2 ? target : target.nextSibling);
     } else if (!target) {
+      // boven de regel met de plus: onderaan dat blok (ook als het leeg is)
+      const add = el && el.closest('li.add'), into = add && add.parentElement;
+      if (into && into.dataset.drop === d.kind && into.dataset.owner === d.owner) into.insertBefore(li, add);
       // boven een (open) blokkop: bovenaan dat blok
       const head = el && el.closest('.group-head');
       const list = head && head.parentElement.querySelector(`ul[data-drop="${d.kind}"][data-owner="${d.owner}"]`);
